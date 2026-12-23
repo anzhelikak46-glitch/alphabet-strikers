@@ -1,0 +1,240 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alphabet Strikers · Азбука</title>
+<meta name="apple-mobile-web-app-title" content="Азбука"><meta name="theme-color" content="#bfefff">
+<link rel="apple-touch-icon" sizes="180x180" href="bird-180.png"><link rel="icon" href="bird-64.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(#c5f3ff,#66caff);color:#10396d;font:700 17px/1.4 ui-rounded,"Avenir Next",system-ui,sans-serif;min-height:100vh}
+.scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+header,main{width:min(94%,790px);margin:auto}header,.row,.bar{display:flex;justify-content:space-between;align-items:center;gap:9px}
+header{padding:18px 0 22px}header img{width:52px;border-radius:15px}header strong{font-size:22px;letter-spacing:-1px;margin-right:auto}
+button,summary{font:inherit;cursor:pointer;touch-action:manipulation;color:inherit}
+button{border:0;background:#fff;box-shadow:0 4px #add9f3;padding:12px 17px;border-radius:17px;transition:transform .14s}
+button:active{transform:translateY(3px)}button:focus-visible{outline:4px solid orange}button:disabled{cursor:default}
+.primary,.active{background:#1069eb;color:white;box-shadow:0 4px #064bb0}
+main{padding-bottom:60px}
+section{background:white;border-radius:28px;box-shadow:0 7px #1865aa3d;padding:24px;margin-bottom:19px}
+.hero{background:linear-gradient(110deg,#07399a,#1685fb);color:white;display:flex;align-items:center;gap:24px}
+.hero img{width:26%;max-width:166px;border-radius:21%;box-shadow:0 5px 0 #064999}
+.hero>div{flex:1}h1,h2,p{margin:0}h1{font-size:clamp(26px,4vw,39px);letter-spacing:-1px;line-height:1.2}h2{font-size:23px}
+p{margin:10px 0 17px}small{display:block;font-size:14px;font-weight:650}
+.track{background:#bce7ff;height:13px;border-radius:20px;margin:11px 0;overflow:hidden}.track i{display:block;height:100%;background:#ffc12c;border-radius:20px}
+.grid,.tiles,.pick,.levels{display:grid;gap:13px;grid-template-columns:repeat(2,1fr);margin:16px 0}
+.grid{grid-template-columns:repeat(11,1fr);gap:10px}
+.grid button,.pick button,.soft,.tiles button,.levels button:not(.active){background:#ebf7ff;color:#095aaf}
+.grid button{font-size:24px;padding:8px 0;border-radius:12px;position:relative}
+.grid button.won{background:#c6fae3;color:#006943;box-shadow:0 4px #7bd4b3}
+.grid sup{font-size:13px;position:absolute;right:-4px;top:-7px;color:#ed9e00}
+.tiles button{text-align:left;padding:15px}.tiles button:first-child{background:#0769eb;color:white;box-shadow:0 4px #014399}
+.tiles span{display:block;font-size:27px}.tiles small{margin-top:4px}
+.levels{grid-template-columns:repeat(3,1fr);gap:9px}.levels button{padding:10px 1px}
+.play{text-align:center;max-width:600px;margin:0 auto 20px}.big{font-size:clamp(66px,12vw,100px);font-weight:900;line-height:1.2;color:#0755c7}
+.picture{font-size:68px;line-height:1.4}.pick button{font-size:42px}
+.pick .yes{background:#c0ffda;color:#08623b}.pick .no{background:#ffead2;color:#904300}
+.bar{justify-content:center;flex-wrap:wrap;margin:17px 0 5px}
+.note{background:#e9f7ff;padding:14px;border-radius:17px;margin:14px 0}
+summary{text-align:center;padding:9px}details{text-align:center;margin-top:12px}details img{max-width:235px;width:100%}
+#alert{text-align:center;background:#fff3b8;border-radius:12px;max-width:540px;margin:0 auto 12px}#alert:not(:empty){padding:10px}
+@media(max-width:620px){body{font-size:15px}section{padding:16px}.grid{grid-template-columns:repeat(6,1fr)}header strong{font-size:16px;line-height:1.1}header img{width:41px}button{padding:11px}.hero{gap:12px}.hero img{width:25%}.tiles button{padding:12px}.levels button{font-size:13px}small{font-size:12px}h2{font-size:20px}.tiles{gap:10px}}
+input{font:inherit;padding:11px;border:2px solid #75bbff;border-radius:12px;width:min(96%,350px);color:#093f8b} .hero>div{overflow-wrap:anywhere;min-width:0}.word{box-shadow:none;color:#0b438b;background:transparent;padding:3px 4px;font-size:clamp(21px,4vw,29px)}.word:focus{background:#ffdf68}</style></head><body>
+<svg class="scene" viewBox="0 0 1440 950" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+<pattern id="fans" width="43" height="30" patternUnits="userSpaceOnUse"><rect width="43" height="30" fill="#338ddc"/><path d="M0 15H43M0 30H43" stroke="#197bc6" stroke-width="5"/><path d="M5 10h7m15 15h9" stroke="#8eddff" stroke-width="7"/><path d="M26 10h8M5 25h7" stroke="#fff" stroke-width="6"/></pattern>
+<pattern id="lamp" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="#499dd4"/><circle cx="11" cy="11" r="8" fill="#fff"/></pattern>
+<g id="side">
+<path fill="#fff" opacity=".64" d="M-70 205Q-23 135 20 160A74 74 0 0 1 165 174Q215 151 250 205Z"/>
+<g transform="translate(100 390) rotate(15)"><path d="M0 0V300" stroke="#569fd3" stroke-width="17"/><rect x="-71" y="-49" width="142" height="98" rx="10" fill="#4394cf"/><rect x="-66" y="-44" width="132" height="88" fill="url(#lamp)"/></g>
+<path d="M0 472L730 609V800H0" fill="url(#fans)"/>
+<path d="M0 462L730 599M0 596L730 675" stroke="#105da9" stroke-width="24"/><path d="M0 449L730 586M0 583L730 662" stroke="white" stroke-width="10"/>
+<path d="M0 720L730 737" stroke="#1257b3" stroke-width="54"/>
+</g></defs>
+<use href="#side"/><use href="#side" transform="translate(1440) scale(-1 1)"/>
+<path fill="#52d6a1" d="M0 742H1440V950H0Z"/><path fill="#37c992" d="M120 742H260L98 950H-90ZM420 742H570L522 950H309ZM870 742H1020L1130 950H918ZM1180 742H1320L1530 950H1342Z"/>
+<g fill="none" stroke="white" stroke-width="6" opacity=".8"><path d="M0 762H1440M720 762V950"/><ellipse cx="720" cy="942" rx="355" ry="108"/></g></svg>
+<header><img src="bird-180.png" alt=""><strong>Alphabet Strikers</strong><button onclick="home()" id="home">Home</button></header>
+<main><div id="alert" role="status"></div><div id="app"></div></main>
+<script>
+const letters=[...'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ']
+const names='а|бэ|вэ|гэ|дэ|е|ё|жэ|зэ|и|и краткое|ка|эль|эм|эн|о|пэ|эр|эс|тэ|у|эф|ха|цэ|че|ша|ща|твёрдый знак|ы|мягкий знак|э|ю|я'.split('|')
+const words='арбуз банан волк гриб дом енот ёж жираф зебра игла йогурт кот лев мяч носорог облако поезд рыба солнце тигр утка футбол хлеб цветок часы шапка щётка подъезд сыр конь экран юла яблоко'.split(' ')
+const pics='🍉 🍌 🐺 🍄 🏠 🦝 🦔 🦒 🦓 🪡 🥣 🐈 🦁 ⚽ 🦏 ☁️ 🚂 🐟 ☀️ 🐅 🦆 🥅 🍞 🌷 🕒 🧢 🪥 🏢 🧀 🐎 🖥️ 🌀 🍎'.split(' ')
+const ids=letters.map((_,i)=>i),$=s=>document.getElementById(s),app=$('app'),key='alphabet-strikers.v1'
+const stories=[
+ ['Мяч у ворот','Вот мяч. Это наш мяч. Папа дал мне пас. Я забил гол!'],
+ ['На поле','У дома есть поле. Мы с другом играем в футбол. Я бегу к воротам и бью по мячу. Гол!'],
+ ['Вратарь','У нас новый вратарь. Его зовут Миша. Миша ловит мяч и кидает его мне. Я бегу вперёд.'],
+ ['Ёжик и мяч','На поле вышел ёжик. Он нашёл мяч под кустом. Ребята взяли мяч, а ёжик ушёл домой.'],
+ ['Матч','В субботу мы играли в футбол. Я сделал пас, и мой друг забил гол. Наша команда победила. Мы были очень рады!'],
+ ['Щенок','Щенок увидел мяч и побежал за ним. Он догнал мяч у ворот. Мы позвали щенка, и он принёс нам мяч.']
+]
+const chunks=[[0,5],[5,11],[11,16],[16,21],[21,27],[27,33]]
+let data={stars:[],hard:[],best:{},recited:false,read:false,books:[],level:0}
+try{Object.assign(data,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
+let mode,queue,pos,score,errors,locked,when,spoken,cardId,bookId,speechId=0
+const levelNames=['Rookie','Striker','Captain']
+function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{$('alert').textContent='Progress will only last while this page is open.'}}
+function hush(){speechId++;if(window.speechSynthesis)speechSynthesis.cancel()}
+function speak(text){
+ hush()
+ const token=speechId,fail=()=>{if(token===speechId)$('alert').textContent='Russian audio unavailable. Check your volume and Russian voice settings, or ask someone to read with you.'}
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return fail()
+ $('alert').textContent=''
+ spoken=new SpeechSynthesisUtterance(text)
+ spoken.lang='ru-RU';spoken.rate=.82
+ const voice=speechSynthesis.getVoices().find(v=>/^ru[-_]/i.test(v.lang))
+ if(voice)spoken.voice=voice
+ spoken.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))fail()}
+ speechSynthesis.speak(spoken)
+}
+function view(html){
+ hush();$('alert').textContent='';app.innerHTML=html;window.scrollTo(0,0)
+}
+function button(text,action,cls='soft'){return '<button class="'+cls+'" onclick="'+action+'">'+text+'</button>'}
+function mix(a){a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function add(list,i){if(!list.includes(i))list.push(i)}
+function label(i){
+ const w=words[i],at=w.indexOf(letters[i].toLowerCase())
+ return w.slice(0,at)+'<mark style="background:#ffe067;border-radius:4px">'+w[at]+'</mark>'+w.slice(at+1)
+}
+function grid(list){return '<div class="grid">'+list.map(i=>button(letters[i]+(data.stars.includes(i)?'<sup>★</sup>':''),'card('+i+')',data.stars.includes(i)?'won':'')).join('')+'</div>'}
+function tile(icon,title,desc,action){return button('<span>'+icon+'</span>'+title+'<small>'+desc+'</small>',action,'')}
+function safeText(value){return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}
+function personalize(){
+ data.nick=$('nickname').value.trim().slice(0,20)
+ data.reward=$('reward').value.trim().slice(0,38)
+ save();home()
+}
+function home(){
+ const done=Number(data.recited)+Number(data.read)
+ view(`<section class="hero"><img src="bird-512.png" alt="Bluebird referee"><div><h1>Hi, ${safeText(data.nick||'Champ')}!</h1><p>${safeText(data.reward||'Win the Alphabet Cup!')}</p>
+ <div class="row"><small>Alphabet ${data.recited?'✅':'○'}</small><small>Reading ${data.read?'✅':'○'}</small></div>
+ <div class="track"><i style="width:${50*done}%"></i></div><small>${done===2?'🏆 Both tests passed! Show your family.':'Pass both tests with a grown-up.'}</small></div></section>
+ <section><h2>Training pitch</h2><div class="tiles">
+ ${tile('⚽','Pass the alphabet','Learn the order in small groups','groups()')}
+ ${tile('🥅','Penalty kicks','Find letters and score goals','chooseGame()')}
+ ${tile('📖','Read a story','Tap any Russian word to hear it','library()')}
+ ${tile('🏆','Cup final','Recite and read with a grown-up','finals()')}</div>
+ <div class="row"><h2>А → Я</h2><b>⭐ ${data.stars.length} / 33</b></div>
+ <small>Tap a letter to learn it. Name it from memory to earn a star.</small>${grid(ids)}
+ <div class="bar">${button('🔊 Hear А–Я','sing()')}${button('Stop','hush()')}${data.hard.length?button('Replay tricky letters ('+data.hard.length+')','run(3)','primary'):''}</div>
+  <details><summary>Family settings</summary><small>Saved in this browser only. Use a nickname.</small>
+ <p><label>Nickname<br><input id="nickname" maxlength="20" autocomplete="off" value="${safeText(data.nick||'')}"></label></p>
+ <p><label>Family goal<br><input id="reward" maxlength="38" autocomplete="off" value="${safeText(data.reward||'')}"></label></p>
+ ${button('Save on this device','personalize()','primary')}</details>
+<details><summary>Share game · QR code</summary><img src="qr.png" alt="Scan to play Alphabet Strikers"><small>Progress stays on this device.</small></details></section>`)
+}
+function sing(){speak(names.join(', ')+'.')}
+function card(i){
+ cardId=i
+ view(`<section class="play"><div class="row">${button('← А–Я','home()')}<b>${i+1} / 33</b></div>
+ <div class="big" lang="ru">${letters[i]} ${letters[i].toLowerCase()}</div>
+ <div class="bar">${button('🔊 '+names[i],'speak(names[cardId])','primary')}</div>
+ <div class="picture">${pics[i]}</div><h2 lang="ru">${label(i)}</h2>
+ <div class="bar">${button('🔊 Hear word','speak(words[cardId])')}</div>
+ <p>${[27,29].includes(i)?'This sign has a name but no sound of its own.':i===28?'Look for ы inside the word.':'Say the letter name, then the word.'}</p>
+ <div class="bar">${button('← Back','card('+(i+32)%33+')')}${button('Next →','card('+(i+1)%33+')','primary')}</div></section>`)
+ speak(names[i]+'. '+words[i]+'.')
+}
+function hearGroup(i){speak(names.slice(...chunks[i]).join(', '))}
+function groups(){
+ view(`<section class="play"><h2>⚽ Pass the alphabet</h2><p>Learn one line at a time. Then join the lines together!</p>
+ ${chunks.map(([a,b],i)=>`<div class="note"><h2 lang="ru">${letters.slice(a,b).join(' ')}</h2><div class="bar">${button('🔊 Listen','hearGroup('+i+')')}${button('Play · '+(data.best['chunk'+i]||0)+'/'+(b-a),'run(0,'+i+')','primary')}</div></div>`).join('')}
+ <div class="bar">${button('All 33 in order','run(0,6)','primary')}${button('Recite aloud','recite(false)')}</div></section>`)
+}
+function chooseGame(){
+ view(`<section class="play"><h2>🥅 Penalty kicks</h2><p>No timer. Choose how many letters you want to try.</p>
+ <div class="levels">${levelNames.map((l,i)=>button(l+'<small>'+[5,8,11][i]+' letters</small>','level('+i+')',data.level===i?'active':'')).join('')}</div>
+ <div class="tiles">${tile('🔊','Listen & shoot','Hear the name. Tap the letter.','run(1)')}${tile('🗣️','Name the letter','Say it before you reveal it.','run(2)')}</div>
+ <div class="note">Personal bests · ${levelNames[data.level]}<p>Listen · ${data.best['1-'+data.level]||0} / ${[5,8,11][data.level]}<br>Name · ${data.best['2-'+data.level]||0} / ${[5,8,11][data.level]}</p></div>
+ <small>Take your time. Letters that need more thought come back for practice.</small></section>`)
+}
+function level(i){data.level=i;save();chooseGame()}
+let recordKey,part,slow
+function run(m,c=0,again){
+ mode=m;part=c;score=pos=0;errors=[];slow=[]
+ const size=[5,8,11][data.level],needed=mix(data.hard).slice(0,Math.ceil(size/2))
+ queue=again?[...again]:m===0?(c===6?ids:ids.slice(...chunks[c])):m===3?mix(data.hard):mix([...needed,...mix(ids.filter(i=>!needed.includes(i)&&!data.stars.includes(i))),...mix(data.stars.filter(i=>!needed.includes(i)))].slice(0,size))
+ recordKey=m===3?'':m===0?'chunk'+c:m+'-'+data.level
+ ask()
+}
+function ask(){
+ locked=false
+ const i=queue[pos],choices=mix([i,...mix(ids.filter(j=>j!==i)).slice(0,mode===0?2:2+data.level)])
+ const task=mode===0?(i?'Which letter comes next?':'Kick off! Which letter comes first?'):mode===1?'Listen and tap the letter.':'Say the letter name out loud.'
+ view(`<section class="play"><div class="row"><b>⚽ ${score} goals</b><b>${pos+1} / ${queue.length}</b></div>
+ <div class="track"><i style="width:${pos/queue.length*100}%"></i></div>
+ <h2>${task}</h2>
+ ${mode===0?'<div class="big" style="font-size:clamp(36px,7vw,64px)">'+letters.slice(Math.max(0,i-3),i).join(' ')+' ?</div>':mode===1?'<div class="bar">'+button('🔊 Listen again','speak(names[queue[pos]])','primary')+'</div>':'<div class="big">'+letters[i]+' '+letters[i].toLowerCase()+'</div>'}
+ <div id="answer">${mode<2?'<div class="pick">'+choices.map(j=>button(letters[j],'answer('+j+',this)','')).join('')+'</div>':button('Reveal & listen','reveal()','primary')}</div>
+ <div id="reply" aria-live="polite"></div></section>`)
+ when=performance.now()
+ if(mode===1)speak(names[i])
+}
+function reveal(){
+ const i=queue[pos]
+ $('answer').innerHTML=`<div class="note"><h2>${names[i]} · ${pics[i]} ${label(i)}</h2></div><p>Did you name it before the reveal?</p><div class="bar">${button('Try again later','answer(-1)')}${button('I knew it!','answer('+i+')','primary')}</div>`
+ speak(names[i])
+}
+function answer(j,btn){
+ if(locked)return
+ locked=true
+ const i=queue[pos],ok=i===j,long=performance.now()-when>6500
+ if(ok){score++;if(mode>=2)add(data.stars,i)}
+ else errors.push(i)
+ if(!ok||long){add(data.hard,i);if(ok)slow.push(i)}
+ else if(mode>=2)data.hard=data.hard.filter(x=>x!==i)
+ save()
+ $('answer').innerHTML=`<div class="note"><h2>${ok?'⚽ GOAL!':'Keep practising!'} ${letters[i]} · ${names[i]}</h2><p>${pics[i]} ${label(i)}</p>${button('🔊 Replay','speak(names[queue[pos]])')}</div>`
+ $('reply').innerHTML=button(pos+1===queue.length?'See score →':'Next →','nextKick()','primary')
+ speak(names[i]+'. '+words[i]+'.')
+}
+function nextKick(){
+ if(++pos<queue.length)return ask()
+ const previous=data.best[recordKey]||0,record=recordKey&&score>previous
+ if(record){data.best[recordKey]=score;save()}
+ view(`<section class="play"><h1>${record?'🏆 Personal best!':'⚽ Full time!'}</h1><div class="big">${score}/${queue.length}</div>
+ ${recordKey?'<p>Best score · '+(data.best[recordKey]||0)+' / '+queue.length+'</p>':''}
+ ${errors.length?'<p>Try these again</p>'+grid(errors):'<p>Every shot went in!</p>'}
+ <div class="bar">${errors.length||slow.length?button('Review letters','run(3,0,[...errors,...slow])','primary'):''}${button('Play again','run(mode,part,mode===3?queue:undefined)')}${button('Training pitch','home()')}</div></section>`)
+}
+function library(){
+ view(`<section><h2>📖 Read a story</h2><p>Start with a few short sentences. Tap a word if you get stuck.</p><div class="tiles">${stories.map(([title],i)=>tile(data.books.includes(i)?'✅':i<2?'⚽':i<4?'🥅':'🏆',title,['Rookie','Striker','Captain'][Math.floor(i/2)],'read('+i+')')).join('')}</div><small>Stories read · ${data.books.length} / ${stories.length}</small></section>`)
+}
+function read(i){
+ bookId=i
+ view(`<section class="play"><h2 lang="ru">${stories[i][0]}</h2><p>Read aloud. Tap any word to hear it.</p>
+ <div class="note" lang="ru" style="text-align:left;line-height:2.2">${stories[i][1].split(' ').map((word,j)=>button(word,'hearWord('+j+')','word')).join(' ')}</div>
+ <div class="bar">${button('🔊 Whole story','speak(stories[bookId][1])')}${button('Stop','hush()')}</div>
+ <div class="bar">${button('All stories','library()')}${button('I read it!','finishBook()','primary')}</div></section>`)
+}
+function hearWord(j){speak(stories[bookId][1].split(' ')[j].replace(/[.,!?]/g,''))}
+function finishBook(){add(data.books,bookId);save();library()}
+function finals(){
+ view(`<section class="play"><h1>🏆 Cup final</h1><p>Ask a grown-up to listen and mark both parts. No timer or microphone.</p>
+ <div class="note"><h2>${data.recited?'✅':'1.'} Recite А–Я</h2><p>Say all 33 letters in order without looking.</p>${button('Start reciting','recite(true)','primary')}</div>
+ <div class="note"><h2>${data.read?'✅':'2.'} Read aloud</h2><p>Read a short paragraph without audio help.</p>${button('Start reading','readingTest()','primary')}</div>
+ ${data.read&&data.recited?'<h2>🎉 Both tests passed!</h2><p>Celebrate with your family!</p>':''}
+ ${button('Training pitch','home()')}</section>`)
+}
+let testing=false
+function recite(test){
+ testing=test
+ view(`<section class="play"><h2>${test?'Cup final':'Practice'} · Say А–Я</h2>
+ <div class="picture">🎤</div><p>Start with А. Say every letter in order. Take your time!</p>
+ ${test?'<p>Grown-up, listen for any letters skipped or out of order.</p>':''}
+ ${button('Finished · Check order','checkOrder()','primary')}</section>`)
+}
+function checkOrder(){
+ view(`<section class="play"><h2>Check the order</h2><div class="note" lang="ru" style="font-size:25px;line-height:1.7">${chunks.map(([a,b])=>letters.slice(a,b).join(' ')).join('<br>')}</div>
+ ${testing?'<p>Grown-up, did you hear all 33 in order?</p><div class="bar">'+button('Needs practice','groups()')+button('Yes · Passed','pass(0)','primary')+'</div>':'<div class="bar">'+button('🔊 Listen','sing()')+button('Try again','recite(false)')+button('Training','groups()')+'</div>'}</section>`)
+}
+function readingTest(){
+ const paragraph=mix(stories.slice(2))[0][1]
+ view(`<section class="play"><h2>Read aloud</h2><div class="note" lang="ru" style="font-size:clamp(23px,4vw,32px);text-align:left;line-height:1.65">${paragraph}</div><p>Grown-up, did the reader finish the paragraph independently?</p><div class="bar">${button('Needs practice','library()')}${button('Yes · Passed','pass(1)','primary')}</div></section>`)
+}
+function pass(n){
+ if(n)data.read=true
+ else data.recited=true
+ save();finals()
+}
+home()
+</script></body></html>
