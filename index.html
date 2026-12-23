@@ -160,8 +160,8 @@ function ask(){
  locked=false
  const i=queue[pos],choices=mix([i,...mix(ids.filter(j=>j!==i)).slice(0,mode===0?2:2+data.level)])
  const task=mode===0?(i?'Which letter comes next?':'Kick off! Which letter comes first?'):mode===1?'Listen and tap the letter.':'Say the letter name out loud.'
- view(`<section class="play"><div class="row"><b>⚽ ${score} goals</b><b>${pos+1} / ${queue.length}</b></div>
- <div class="track"><i style="width:${pos/queue.length*100}%"></i></div>
+ view(`<section class="play"><div class="row"><b id="tally">⚽ ${score} ${score===1?"goal":"goals"}</b><b>${pos+1} / ${queue.length}</b></div>
+ <div class="track"><i id="meter" style="width:${pos/queue.length*100}%"></i></div>
  <h2>${task}</h2>
  ${mode===0?'<div class="big" style="font-size:clamp(36px,7vw,64px)">'+letters.slice(Math.max(0,i-3),i).join(' ')+' ?</div>':mode===1?'<div class="bar">'+button('🔊 Listen again','speak(names[queue[pos]])','primary')+'</div>':'<div class="big">'+letters[i]+' '+letters[i].toLowerCase()+'</div>'}
  <div id="answer">${mode<2?'<div class="pick">'+choices.map(j=>button(letters[j],'answer('+j+',this)','')).join('')+'</div>':button('Reveal & listen','reveal()','primary')}</div>
@@ -180,6 +180,8 @@ function answer(j,btn){
  const i=queue[pos],ok=i===j,long=performance.now()-when>6500
  if(ok){score++;if(mode>=2)add(data.stars,i)}
  else errors.push(i)
+ $('tally').textContent='⚽ '+score+(score===1?' goal':' goals')
+ $('meter').style.width=(pos+1)/queue.length*100+'%'
  if(!ok||long){add(data.hard,i);if(ok)slow.push(i)}
  else if(mode>=2)data.hard=data.hard.filter(x=>x!==i)
  save()
