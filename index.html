@@ -51,6 +51,19 @@ select{font:inherit;max-width:100%;padding:10px;border:2px solid #a4dbff;border-
 .examples{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;margin:10px 0}
 .example{padding:6px 9px;font-size:16px}.example small{font-size:11px}
 @media(max-width:420px){header{gap:5px}header button{padding:9px;font-size:14px}header strong{font-size:14px}}
+.zone.lit{background:#ffeb78;box-shadow:inset 0 0 0 5px #ffbe19}
+.rush{position:absolute;inset:0;display:flex;background:#079d63}
+.lane{flex:1;position:relative;border-radius:0;border:1px dashed white;background:none;box-shadow:none;font-size:clamp(24px,6vw,40px)}
+.lane span,.lane b{position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}
+.lane b{bottom:1%}
+.hitBox,.missBox{border-radius:20px;padding:15px;margin:14px 0;border:3px solid}
+.hitBox,.pick .hit,.grid .hit{background:#baf6d4;color:#00512e;border-color:#15ae68}
+.missBox,.pick .bad,.grid .bad{background:#ffdadc;color:#9e1425;border-color:#eb5369}
+.pick button:disabled{opacity:1}.hitBox h2,.missBox h2{font-size:27px}
+#placed .note{letter-spacing:2px}#deck{grid-template-columns:repeat(6,1fr)}
+#deck button{min-height:46px}#lineResult{min-height:26px}
+#reply{margin:12px auto}#micArea:empty{display:none}
+.micbox small{margin:10px auto 0}.micbox button{font-size:15px}
 </style></head><body>
 <svg class="scene" viewBox="0 0 1440 950" preserveAspectRatio="none" aria-hidden="true">
 <defs>
@@ -66,9 +79,9 @@ select{font:inherit;max-width:100%;padding:10px;border:2px solid #a4dbff;border-
 <use href="#side"/><use href="#side" transform="translate(1440) scale(-1 1)"/>
 <path fill="#52d6a1" d="M0 742H1440V950H0Z"/><path fill="#37c992" d="M120 742H260L98 950H-90ZM420 742H570L522 950H309ZM870 742H1020L1130 950H918ZM1180 742H1320L1530 950H1342Z"/>
 <g fill="none" stroke="white" stroke-width="6" opacity=".8"><path d="M0 762H1440M720 762V950"/><ellipse cx="720" cy="942" rx="355" ry="108"/></g></svg>
-<header><img src="bird-180.png" alt=""><strong>Alphabet Strikers</strong><button id="wallet" aria-label="Club shop" onclick="shop()">🪙 0</button><button onclick="home()" id="home">Home</button></header>
+<header><img src="bird-180.png" alt=""><strong>Alphabet Strikers</strong><button id="wallet" aria-label="Football games" onclick="shop()">🪙 0</button><button onclick="home()" id="home">Home</button></header>
 <main><div id="alert" role="status"></div><div id="app"></div></main>
-<script>
+<script src="alphabet.js"></script><script>
 const letters=[...'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ']
 const names='а|бэ|вэ|гэ|дэ|е|ё|жэ|зэ|и|и краткое|ка|эль|эм|эн|о|пэ|эр|эс|тэ|у|эф|ха|цэ|че|ша|ща|твёрдый знак|ы|мягкий знак|э|ю|я'.split('|')
 const words='атака Барселона вратарь гол дриблинг Евро приём жеребьёвка защитник игрок Йошко капитан Левандовски Месси Неймар офсайд пас Роналду стадион тренер удар футбол Холанд центр чемпион штрафной щитки подъём бутсы пенальти экипировка Ювентус Яшин'.split(' ')
@@ -84,12 +97,168 @@ const stories=[
  ['Щенок','Щенок увидел мяч и побежал за ним. Он догнал мяч у ворот. Мы позвали щенка, и он принёс нам мяч.']
 ]
 const chunks=[[0,5],[5,11],[11,16],[16,21],[21,27],[27,33]]
-let data={coins:0,earned:[],unlocked:[],spoken:[],stars:[],hard:[],best:{},recited:false,read:false,books:[],level:0}
+let data={matches:{},bookmark:{},coins:0,earned:[],unlocked:[],spoken:[],stars:[],hard:[],best:{},recited:false,read:false,books:[],level:0}
 try{Object.assign(data,JSON.parse(localStorage.getItem(key)||'{}'))}catch{}
 let mode,queue,pos,score,errors,locked,when,spoken,cardId,bookId,speechId=0
 const levelNames=['Rookie','Striker','Captain']
-function save(){try{localStorage.setItem(key,JSON.stringify(data))}catch{$('alert').textContent='Progress will only last while this page is open.'}}
-function hush(){speechId++;if(window.speechSynthesis)speechSynthesis.cancel()}
+let vault,playerAudio,clipURL,recording,recordStream,recordURL,recordTimer,recSerial=0
+function silenceClip(){
+ if(playerAudio){playerAudio.pause();playerAudio=null}
+ if(clipURL){URL.revokeObjectURL(clipURL);clipURL=null}
+}
+function letterAudio(list,paid=false){
+ if(!Array.isArray(list))list=[list]
+ if(activeMic||recordStream||recordURL){stopMic();micUI()}hush()
+ let refunded=false
+ function failed(){
+ if(paid&&!refunded){gain();refunded=true}
+ $('alert').textContent='Tap Listen again after the game loads.'+(paid?' Coin returned.':'')
+ }
+ try{
+ const parts=list.map(i=>atob(letterSound[i]))
+ const bytes=new Uint8Array(44+parts.reduce((sum,x)=>sum+x.length,0))
+ const h=new DataView(bytes.buffer)
+ for(const [at,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])bytes.set([...s].map(c=>c.charCodeAt(0)),at)
+ for(const [at,n] of [[4,bytes.length-8],[16,16],[24,24000],[28,48000],[40,bytes.length-44]])h.setUint32(at,n,true)
+ for(const [at,n] of [[20,1],[22,1],[32,2],[34,16]])h.setUint16(at,n,true)
+ let at=44
+ for(const p of parts)for(let j=0;j<p.length;j++)bytes[at++]=p.charCodeAt(j)
+ clipURL=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}))
+ const a=playerAudio=new Audio(clipURL)
+ a.play().catch(e=>{if(e.name!=='AbortError'&&a===playerAudio)failed()})
+ }catch{failed()}
+}
+function save(){
+ data.updated=Math.max(Date.now(),(data.updated||0)+1)
+ let ok=false
+ try{localStorage.setItem(key,JSON.stringify(data));ok=true}catch{}
+ if(vault)try{
+ const tx=vault.transaction('team','readwrite');tx.objectStore('team').put(data,key)
+ tx.onabort=()=>{if(!ok)$('alert').textContent='Storage unavailable. Save a backup before closing.'}
+ }catch{if(!ok)$('alert').textContent='Save a backup before closing.'}
+ else if(!ok)$('alert').textContent='Storage unavailable. Save a backup before closing.'
+}
+function boot(){
+ const open=()=>{save();home()}
+ if(typeof indexedDB==='undefined')return open()
+ let ready=false
+ const done=d=>{if(ready)return;ready=true;if(d&&d.updated>(data.updated||0))Object.assign(data,d);open()}
+ try{
+ const op=indexedDB.open('az-strikers-archive',1)
+ op.onupgradeneeded=()=>op.result.createObjectStore('team')
+ op.onerror=()=>done()
+ op.onsuccess=()=>{
+ vault=op.result
+ const q=vault.transaction('team').objectStore('team').get(key)
+ q.onsuccess=()=>done(q.result);q.onerror=()=>done()
+ }
+ setTimeout(()=>{if(!ready){ready=true;home()}},3000)
+ }catch{done()}
+ document.addEventListener('click',()=>{try{navigator.storage?.persist?.().catch(()=>{})}catch{}},{once:true})
+}
+function backup(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({game:key,state:data})],{type:'application/json'}))
+ a.download='Alphabet-Strikers.json';document.body.append(a);a.click();a.remove()
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+async function restore(f){
+ if(!f)return
+ try{
+ if(f.size>500000)throw Error()
+ const {game,state:d}=JSON.parse(await f.text())
+ if(game!==key||!Number.isSafeInteger(d.coins)||d.coins<0||!Array.isArray(d.stars))throw Error()
+ for(const [k,limit] of Object.entries({stars:33,spoken:33,hard:33,books:6,unlocked:4}))for(const n of d[k]||[])if(Number.isInteger(n)&&n>=0&&n<limit)add(data[k],n)
+ for(const v of d.earned||[])if(typeof v==='string'&&v.length<100)add(data.earned,v)
+ data.recited||=!!d.recited;data.read||=!!d.read;data.coins=Math.max(data.coins,d.coins)
+ for(const [k,v] of Object.entries(d.best||{}))if(/^(arc|chunk|[123]-)\d+$/.test(k)&&Number.isInteger(v)&&v<=33)data.best[k]=Math.max(data.best[k]||0,v)
+ save();home();$('alert').textContent='Backup merged!'
+ }catch{$('alert').textContent='Choose an Alphabet Strikers backup.'}
+}
+function markRun(next=pos){
+ data.round=next>=queue.length?null:{queue,mode,part,score,pos:next,errors,slow,recordKey}
+ if(!data.round&&recordKey)data.best[recordKey]=Math.max(score,data.best[recordKey]||0)
+ save()
+}
+function resumeRun(){
+ if(!data.round)return chooseGame()
+ ;({queue,mode,part,score,pos,errors,slow,recordKey}=data.round)
+ ask()
+}
+function resumeButtons(){
+ let html=''
+ if(data.round)html+=button('Quiz · '+(data.round.pos+1)+'/'+data.round.queue.length,'resumeRun()')
+ if(data.lineup?.at<33)html+=button('Line-up · '+data.lineup.at+'/33','lineup()')
+ for(const [id,v] of Object.entries(data.bookmark))if(/^story[0-5]$/.test(id)&&v>0)html+=button(stories[+id[5]][0]+' · '+Math.min(v+1,stories[+id[5]][1].split(' ').length),'read('+id[5]+')')
+ if(data.bookmark.recite)html+=button('Recite · '+Math.min(33,data.bookmark.recite+1)+'/33','recite(false)')
+ if(data.testText)html+=button('Reading test','readingTest()')
+ for(const m of Object.values(data.matches))if(m)html+=button(games[m.game][0]+" · "+m.played+"/10","launchGame("+m.game+")")
+ return html?'<div class="note">Continue playing<div class="bar">'+html+'</div></div>':''
+}
+function spendHint(){
+ if(locked||!data.coins)return
+ gain(-1);letterAudio(queue[pos],true)
+ if(mode===1){const wrong=[...document.querySelectorAll('.pick button')].filter(b=>b.textContent!==letters[queue[pos]]);wrong.slice(0,2).forEach(b=>{b.disabled=true;b.style.opacity='.2'})}
+ $('hintBtn').disabled=true;$('hintBtn').textContent='Hint used'
+}
+function lineup(reset=false){
+ if(reset||!data.lineup||data.lineup.at===33){
+ data.lineup={deck:mix(ids),at:0,miss:0};save()
+ }
+ view('<section class="play"><h2>⚽ Alphabet line-up</h2><p>Tap the letters in order, from А to Я.</p><div id="placed"></div><div id="lineResult" role="status"></div><div class="grid" id="deck"></div><div id="lineAction"></div></section>')
+ drawLine()
+}
+function drawLine(){
+ const l=data.lineup
+ $('placed').innerHTML='<b>'+l.at+' / 33</b><div class="note">'+(letters.slice(0,l.at).join(' ')||'Start with А')+'</div>'
+ $('deck').innerHTML=l.deck.map(i=>i<l.at?'<button disabled style="opacity:.3">✓</button>':button(letters[i],'placeLetter('+i+',this)','')).join('')
+ $('lineAction').innerHTML=l.at===33?button('Shuffle again','lineup(true)','primary'):(data.coins?button('🔊 Hint · 1 🪙','lineHint()'):'')+' '+button('Back','groups()')
+}
+function lineHint(){if(data.coins>0){gain(-1);letterAudio(data.lineup.at,true);drawLine()}}
+function placeLetter(i,el){
+ const l=data.lineup
+ if(i!==l.at){el.className='bad';l.miss++;$('lineResult').textContent='✗ Try another letter.';save();return}
+ letterAudio(i);l.at++
+ const reward=l.at%5===0||l.at===33
+ if(reward)gain(l.at===33?3:1)
+ $('lineResult').textContent=l.at===33?'🏆 All 33 in order! +3 🪙':reward?'✓ Great pass! +1 🪙':'✓ Great pass!'
+ save();drawLine()
+}
+function stopRecording(){
+ recSerial++;clearTimeout(recordTimer)
+ if(recording&&recording.state!=='inactive')try{recording.stop()}catch{}
+ recording=null;recordStream?.getTracks().forEach(t=>t.stop());recordStream=null
+ if(recordURL){URL.revokeObjectURL(recordURL);recordURL=null}
+}
+async function recordHere(){
+ if(!task||task.passed)return
+ hush();stopMic();stopRecording()
+ const token=recSerial,current=task
+ const ui=$('micArea')
+ ui.innerHTML='<div class="note">Allow microphone access on this device. '+button('Cancel','stopRecording();micUI()')+'</div>'
+ try{
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw Error()
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true})
+ if(token!==recSerial||current!==task){stream.getTracks().forEach(t=>t.stop());return}
+ recordStream=stream
+ const r=recording=new window.MediaRecorder(stream),chunks=[]
+ r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+ r.onerror=()=>{if(token===recSerial){stopRecording();micUI('Recording stopped. Try again or use Grown-up check.')}}
+ r.onstop=()=>{
+ stream.getTracks().forEach(t=>t.stop());clearTimeout(recordTimer)
+ if(token!==recSerial||current!==task)return
+ if(!chunks.length)return micUI('No sound recorded. Try again.')
+ recordURL=URL.createObjectURL(new Blob(chunks,{type:r.mimeType||chunks[0].type}))
+ ui.innerHTML='<div class="note">Listen with a grown-up. Did it match?<audio controls playsinline style="display:block;width:100%;margin:10px auto" src="'+recordURL+'"></audio><div class="bar">'+button('Record again','recordHere()')+button('Yes, correct','acceptWord(false)','primary')+'</div></div>'
+ }
+ r.start()
+ ui.innerHTML='<div class="note">🔴 Recording on this device… '+button('Stop & replay','finishRecording()','primary')+'</div>'
+ recordTimer=setTimeout(finishRecording,6500)
+ }catch{if(token===recSerial){stopRecording();micUI('No microphone access. Check microphone permission or open the game in Safari. You can also use Grown-up check.')}}
+}
+function finishRecording(){if(recording?.state==='recording')recording.stop()}
+
+function hush(){silenceClip();speechId++;if(window.speechSynthesis)speechSynthesis.cancel()}
 function coachVoices(){
  if(!window.speechSynthesis)return []
  const quality=v=>(/premium|enhanced|улучш|natural|нейро/i.test(v.name)?50:0)+(/siri|yuri|yury|юрий|pavel|максим|maxim/i.test(v.name)?10:0)+(v.localService?2:0)
@@ -104,7 +273,7 @@ function loadVoices(){
 }
 function chooseVoice(){data.voice=$('voices').value;save();speak('Привет! Сегодня играем в футбол. Мяч. Гол!')}
 function speak(text){
- if(activeMic){stopMic();micUI()}
+ if(activeMic||recordStream||recordURL){stopMic();micUI()}
  hush()
  const token=speechId,fail=()=>{if(token===speechId)$('alert').textContent='Russian voice unavailable. Try a different voice in Family settings.'}
  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return fail()
@@ -120,6 +289,7 @@ if(window.speechSynthesis)speechSynthesis.addEventListener?.('voiceschanged',loa
 let activeMic=null,allowed=false,task=null,readPos=0,readList=[],readKind='',readDone=null,micTimer,arcTimer
 const clean=t=>String(t).toLowerCase().replace(/[^а-яё]/g,'')
 function stopMic(){
+ stopRecording();
  clearTimeout(micTimer)
  const old=activeMic;activeMic=null
  if(old)try{old.abort()}catch{}
@@ -132,9 +302,11 @@ function setupMic(target,accepted,letter=-1,manual=true){
 }
 function micUI(msg=''){
  const el=$('micArea')
- if(!el||!task)return
- el.innerHTML='<div class="micbox"><div role="status">'+msg+'</div><div class="bar">'+button('🎙️ Read aloud','startMic()','primary')+(task.manual?button('Grown-up check','confirmWord()'):'')+'</div></div>'
+ if(!el||!task||task.passed)return
+ const auto=window.SpeechRecognition||window.webkitSpeechRecognition
+ el.innerHTML='<div class="micbox"><div role="status">'+msg+'</div><div class="bar">'+(auto?button('🎙️ Read aloud','startMic()','primary'):'')+button('🔴 Record & replay','recordHere()',auto?'soft':'primary')+button('Grown-up check','confirmWord()')+'</div><small>'+(auto?'Read aloud checks speech automatically. ':'Automatic matching is unavailable in this browser. ')+'Record & replay stays on this device until you move on.</small></div>'
 }
+
 function confirmWord(){
  stopMic()
  if(!task||task.passed)return
@@ -157,22 +329,22 @@ function startMic(){
  }
  try{
  const rec=new SR(),current=task
- activeMic=rec;rec.lang='ru-RU';rec.continuous=false;rec.interimResults=false;rec.maxAlternatives=4
+ activeMic=rec;rec.lang='ru-RU';rec.continuous=false;rec.interimResults=false;try{rec.maxAlternatives=4}catch{}
  const valid=()=>activeMic===rec&&task===current
  const finish=msg=>{if(valid()){stopMic();micUI(msg)}}
- rec.onerror=e=>finish(['not-allowed','service-not-allowed'].includes(e.error)?'Mic access is off. You can use a grown-up check.':'I couldn’t hear that. Try again or read with a grown-up.')
+ rec.onerror=e=>finish(['not-allowed','service-not-allowed'].includes(e.error)?'Speech access is off. Try Record & replay or check microphone permission.':'I couldn’t hear that. Try again or read with a grown-up.')
  rec.onend=()=>finish('Try once more, a little closer.')
  rec.onresult=e=>{
  if(!valid())return
  const alternatives=Array.from(e.results[e.resultIndex||0],r=>clean(r.transcript))
  const letter=current.letter
- const allowedWords=letter<0?[clean(current.target)]:[clean(names[letter]),clean(letters[letter])]
+ const allowedWords=letter<0?[clean(current.target).replaceAll('ё','е')]:[clean(names[letter]),clean(letters[letter])]
  if(letter===10)allowedWords.push('икраткая')
  if(letter===6)allowedWords.push('йо')
  if(letter===5)allowedWords.push('йэ')
  if(letter===27)allowedWords.push('твердыйзнак')
- if(alternatives.some(v=>v&&allowedWords.includes(v)))acceptWord(true)
- else finish('No match yet. Try again! Short sounds can be hard for the mic.')
+ if(alternatives.some(v=>v&&allowedWords.includes(letter<0?v.replaceAll('ё','е'):v)))acceptWord(true)
+ else finish('No match yet. Try again or tap Record & replay.')
  }
  $('micArea').innerHTML='<div class="note" role="status">🎙️ Listening… '+button('Stop','stopMic();micUI()')+'</div>'
  rec.start()
@@ -193,8 +365,13 @@ function solo(i,word=false){
  $('micPrompt').textContent=word?'Say the football word':'Say the letter name'
 }
 function beginReading(kind,list,done){
- readKind=kind;readList=list;readPos=0;readDone=done;paintWord()
+ readKind=kind;readList=list;readDone=done
+ const saved=data.bookmark[bookmarkKey()]||0
+ if(saved>=list.length){delete data.bookmark[bookmarkKey()];save();return done()}
+ readPos=saved<list.length?saved:0
+ paintWord()
 }
+function bookmarkKey(){return readKind==='story'?'story'+bookId:readKind}
 function paintWord(){
  const i=readPos,lettersOnly=readKind==='recite',word=readList[i],story=readKind==='story'
  $('passage').innerHTML=lettersOnly?'<h2>Letter '+(i+1)+' of 33</h2><div class="big">'+(i?letters[i-1]+' → ?':'?')+'</div>':readList.map((w,j)=>{
@@ -206,14 +383,15 @@ function paintWord(){
  setupMic(word,heard=>{
  const id=readKind+':'+(story?bookId+':':'')+i+':'+clean(word)
  const fresh=!data.earned.includes(id)
- if(fresh){add(data.earned,id);gain()}
+ data.bookmark[bookmarkKey()]=readPos+1
+ if(fresh){add(data.earned,id);gain()}else save()
  $('micArea').innerHTML='<div class="note" role="status">'+(heard?'✅ '+(lettersOnly?'Letter':'Word')+' matched!':'✅ Checked!')+(fresh?' +1 🪙':'')+'<br>'+button(i+1===readList.length?'Finish →':'Next →','stepWord()','primary')+'</div>'
  },lettersOnly?i:-1)
 }
 function stepWord(){
  if(!task?.passed)return
  task=null
- if(++readPos===readList.length)return readDone()
+ if(++readPos===readList.length){delete data.bookmark[bookmarkKey()];save();return readDone()}
  paintWord()
 }
 function readingPanel(){
@@ -235,18 +413,24 @@ function recite(test){
  beginReading('recite',names,checkOrder)
 }
 function readingTest(){
- const paragraph=mix(stories.slice(2))[0][1]
+ const paragraph=data.testText||mix(stories.slice(2))[0][1];data.testText=paragraph;save()
  view(`<section class="play"><h2>Read aloud</h2><small>Use the mic one word at a time or read to a grown-up.</small>${readingPanel()}<div class="bar">${button('Finished together','gradeReading()')}</div></section>`)
  beginReading('test',paragraph.split(' '),gradeReading)
 }
 function gradeReading(){
+ delete data.testText;delete data.bookmark.test;save()
  view('<section class="play"><h2>Grown-up check</h2><p>Did the reader finish the paragraph independently?</p><div class="bar">'+button('Needs practice','library()')+button('Yes · Passed','pass(1)','primary')+'</div></section>')
 }
-const games=[['🧤 Keeper Dash',8,'Tap the incoming ball to save ten shots.'],['⚽ Free Kick',15,'Time your kick to hit the golden target.']]
-let round=0,goals=0,live=false,gameIndex=0,tStart=0,target=0
+const games=[
+ ['🧤 Keeper Dash',8,'Save the football. Ignore the decoys as the shots get faster.'],
+ ['⚽ Free Kick',15,'Shoot when the arrow lines up with the moving gold target.'],
+ ['👟 Dribble Rush',18,'Switch lanes to dodge defenders. Run through the open gap!'],
+ ['🧠 Pass Master',22,'Watch the passing pattern, then tap the players in the same order.']
+]
+let round=0,goals=0,live=false,gameIndex=0,tStart=0,target=0,pattern=[],tapAt=0,lane=1,openLanes=[],phase=0
 function shop(){
- view(`<section class="play"><h1>Club shop</h1><p>🪙 ${data.coins} coins</p><small>Earn coins by reading new words and scoring training goals. Unlock once, play any time.</small>
- ${games.map(([name,cost,desc],i)=>`<div class="note"><h2>${name}</h2><p>${desc}</p>${data.unlocked.includes(i)?button('Play · Best '+(data.best['arc'+i]||0)+'/10','launchGame('+i+')','primary'):data.coins>=cost?button('Unlock · '+cost+' 🪙','buy('+i+')','primary'):'🔒 '+cost+' 🪙 · '+(cost-data.coins)+' more to go'}</div>`).join('')}
+ view(`<section class="play"><h1>🎮 Football games</h1><p>🪙 ${data.coins} coins</p><small>Earn coins in training. Unlock a game once and play anytime.</small>
+ ${games.map(([name,cost,desc],i)=>`<div class="note"><small>GAME ${i+1} · ${data.unlocked.includes(i)?'UNLOCKED':'🔒 '+cost+' coins'}</small><h2>${name}</h2><p>${desc}</p>${data.unlocked.includes(i)?button((data.match?.game===i?'Resume game':'Play game')+' · Best '+(data.best['arc'+i]||0)+'/10','launchGame('+i+')','primary'):data.coins>=cost?button('Unlock game · '+cost+' 🪙','buy('+i+')','primary'):(cost-data.coins)+' more coins to unlock'}</div>`).join('')}
  ${button('Earn coins','home()')}</section>`)
 }
 function buy(i){
@@ -256,58 +440,102 @@ function buy(i){
 }
 function launchGame(i){
  if(!data.unlocked.includes(i))return
- gameIndex=i;round=goals=0
- view(`<section class="play"><h2>${games[i][0]}</h2><p>${games[i][2]}</p><div id="points"></div>
- <div class="pitch"><div id="net">${i?'<div id="target"></div><div id="aim">▼</div>':Array.from({length:6},(_,j)=>'<button class="zone" aria-label="Dive '+(j+1)+'" onclick="dive('+j+')" id="z'+j+'"></button>').join('')}</div><div id="pitchMsg">Get ready!</div></div>
- <div id="control">${button('Start','shot()','primary')}</div><div class="bar">${button('Club shop','shop()')}</div></section>`)
+ gameIndex=i
+ const match=data.matches[i]
+ round=match?.played||0;goals=match?.goals||0
+ const field=i===1?'<div id="target"></div><div id="aim">▼</div>':i===2?'<div class="rush">'+[0,1,2].map(j=>'<button class="lane" aria-label="Lane '+(j+1)+'" onclick="steer('+j+')"><span id="def'+j+'"></span><b id="feet'+j+'"></b></button>').join('')+'</div>':Array.from({length:6},(_,j)=>'<button class="zone" aria-label="Position '+(j+1)+'" onclick="selectZone('+j+')" id="z'+j+'">'+(i===3?['🔴','🟡','🟢','🟣','🔵','🟠'][j]:'')+'</button>').join('')
+ view(`<section class="play"><small>FOOTBALL GAME</small><h2>${games[i][0]}</h2><p>${games[i][2]}</p><div id="points">Score · ${goals} / 10</div>
+ <div class="pitch"><div id="net">${field}</div><div id="pitchMsg">Get ready!</div></div>
+ <div id="control">${button(round?'Continue · '+(round+1)+'/10':'Start game','shot()','primary')}</div><div class="bar">${button('All games','shop()')}</div></section>`)
+}
+function updateGame(){
+ data.match=round<10?{game:gameIndex,played:round,goals}:null
+ data.matches[gameIndex]=data.match
+ save()
 }
 function shot(){
- if(live)return
- live=true;round++
- $('points').textContent='Shot '+round+' / 10 · '+goals+(gameIndex?' goals':' saves')
- $('pitchMsg').textContent=gameIndex?'Line up the arrow!':'Find the ball!'
+ if(live||round>=10)return
+ updateGame();round++;live=true
+ $('points').textContent='Round '+round+' / 10 · Score '+goals
+ $('control').textContent=''
  if(gameIndex===0){
- target=Math.floor(Math.random()*6)
- for(let j=0;j<6;j++)$('z'+j).textContent=j===target?'⚽':''
- $('control').textContent='Tap the ball!'
- arcTimer=setTimeout(()=>endShot(false),2200-95*round)
+ $('pitchMsg').textContent='Save the ⚽!'
+ const zones=mix([0,1,2,3,4,5]);target=zones[0]
+ zones.forEach((j,k)=>$('z'+j).textContent=k===0?'⚽':k<=Math.floor(round/2)?['','🏐','🏀','⚾','🏈','🎾'][k]:'')
+ arcTimer=setTimeout(()=>endShot(false),1730-103*round)
+ }else if(gameIndex===1){
+ phase=Math.random()*6.28;tStart=performance.now()
+ $('pitchMsg').textContent='Hit the star!'
+ $('target').style.width=(29-round*1.5)+'%'
+ $('control').innerHTML=button('⚽ Shoot!','kick()','primary');aimFrame()
+ }else if(gameIndex===2){
+ lane=1;tapAt=0;steer(1);wave()
  }else{
- target=17+Math.random()*66
- $('target').style.left=target+'%'
- $('control').innerHTML=button('⚽ Shoot!','kick()','primary')
- tStart=performance.now()
- aimFrame()
+ tapAt=-1;pattern=Array.from({length:2+Math.floor(round/2)},()=>Math.floor(Math.random()*6))
+ $('pitchMsg').textContent='Watch the passes…';showPattern(0)
  }
 }
 function aimFrame(){
- const t=(performance.now()-tStart)/(1450-round*50)
- $('aim').style.left=(50-44*Math.cos(t*Math.PI))+'%'
+ const ms=performance.now()-tStart
+ target=50+30*Math.sin(phase+ms/(900-round*40))
+ $('target').style.left=target+'%'
+ $('aim').style.left=(50-44*Math.cos(ms*Math.PI/(1350-round*62)))+'%'
  arcTimer=setTimeout(aimFrame,20)
 }
-function kick(){
- if(!live||gameIndex!==1)return
- endShot(Math.abs(parseFloat($('aim').style.left)-target)<=13)
+function kick(){if(live&&gameIndex===1)endShot(Math.abs(parseFloat($('aim').style.left)-target)<=(29-round*1.5)/2)}
+function selectZone(j){
+ if(!live)return
+ if(gameIndex===0){$('z'+j).textContent=j===target?'🧤':'✗';endShot(j===target);return}
+ if(tapAt<0)return
+ if(j!==pattern[tapAt])return endShot(false)
+ tapAt++;$('z'+j).classList.add('lit')
+ if(tapAt===pattern.length){clearLights();return endShot(true)}
+ clearTimeout(arcTimer);arcTimer=setTimeout(clearLights,190)
+ $('pitchMsg').textContent='Pass '+(tapAt+1)+' of '+pattern.length
 }
-function dive(j){
- if(!live||gameIndex!==0)return
- if(j===target)$('z'+j).textContent='🧤'
- endShot(j===target)
+function clearLights(){for(let j=0;j<6;j++)$('z'+j).classList.remove('lit')}
+function showPattern(k){
+ clearLights()
+ if(k>=pattern.length){tapAt=0;$('pitchMsg').textContent='Your turn! Pass 1 of '+pattern.length;return}
+ $('z'+pattern[k]).classList.add('lit')
+ arcTimer=setTimeout(()=>{clearLights();arcTimer=setTimeout(()=>showPattern(k+1),170)},675-round*24)
+}
+function steer(j){
+ if(!live||gameIndex!==2)return
+ lane=j;for(let k=0;k<3;k++)$('feet'+k).textContent=k===lane?'⚽':''
+}
+function wave(){
+ const speed=1650-85*round
+ openLanes=mix([0,1,2]).slice(0,round<3?2:1)
+ $('pitchMsg').textContent='Run '+(tapAt+1)+' of '+(3+Math.floor(round/3))
+ for(let j=0;j<3;j++){
+ const el=$('def'+j);el.textContent=openLanes.includes(j)?'':'👕'
+ el.getAnimations?.().forEach(a=>a.cancel())
+ el.animate?.([{top:'0%'},{top:'74%'}],{duration:speed,fill:'forwards'})
+ }
+ arcTimer=setTimeout(()=>{
+ if(!openLanes.includes(lane))return endShot(false)
+ if(++tapAt>=3+Math.floor(round/3))return endShot(true)
+ wave()
+ },speed)
 }
 function endShot(ok){
  if(!live)return
  clearTimeout(arcTimer);live=false
  if(ok)goals++
- $('points').textContent='Shot '+round+' / 10 · '+goals+(gameIndex?' goals':' saves')
- $('pitchMsg').textContent=ok?(gameIndex?'GOAL!':'Saved!'):(gameIndex?'Wide!':'They scored!')
- if(round<10)$('control').innerHTML=button('Next shot →','shot()','primary')
+ $('points').textContent='Round '+round+' / 10 · Score '+goals
+ $('pitchMsg').textContent=ok?['Saved!','GOAL!','Through!','Perfect passes!'][gameIndex]:['They scored!','Wide!','Tackled!','Intercepted!'][gameIndex]
+ if(round<10)$('control').innerHTML=button('Next round →','shot()','primary')
  else{
  const k='arc'+gameIndex
- data.best[k]=Math.max(data.best[k]||0,goals);save()
+ data.best[k]=Math.max(data.best[k]||0,goals)
  $('control').innerHTML='<p>🏆 Best · '+data.best[k]+'/10</p>'+button('Play again','launchGame(gameIndex)','primary')
  }
+ updateGame()
 }
 
 function view(html){
+ stopRecording();
  stopMic();task=null;clearTimeout(arcTimer);live=false
  hush();$('alert').textContent='';app.innerHTML=html;window.scrollTo(0,0)
 }
@@ -332,38 +560,40 @@ function home(){
  view(`<section class="hero"><img src="bird-512.png" alt="Bluebird referee"><div><h1>Hi, ${safeText(data.nick||'Champ')}!</h1><p>${safeText(data.reward||'Prize · 2,000 ₽')}</p>
  <div class="row"><small>Alphabet ${data.recited?'✅':'○'}</small><small>Reading ${data.read?'✅':'○'}</small></div>
  <div class="track"><i style="width:${50*done}%"></i></div><small>${done===2?'🏆 Both tests passed! Show your family.':'Pass both tests with a grown-up.'}</small></div></section>
- <section><div class="row"><h2>Training pitch</h2>${button("🛍️ Club shop","shop()")}</div><div class="tiles">
+ <section>${resumeButtons()}<div class="row"><h2>Training pitch</h2>${button("🎮 Games","shop()")}</div><div class="tiles">
  ${tile('⚽','Pass the alphabet','Learn the order in small groups','groups()')}
  ${tile('🥅','Penalty kicks','Find letters and score goals','chooseGame()')}
  ${tile('📖','Read a story','Tap any Russian word to hear it','library()')}
  ${tile('🏆','Cup final','Recite and read with a grown-up','finals()')}</div>
  <div class="row"><h2>А → Я</h2><b>⭐ ${data.stars.length} / 33</b></div>
- <small>Tap a letter to learn it. Name it from memory to earn a star.</small>${grid(ids)}
+ <small>Tap any letter to hear it free. Quiz hints cost 1 coin.</small>${grid(ids)}
  <div class="bar">${button('🔊 Hear А–Я','sing()')}${button('Stop','hush()')}${data.hard.length?button('Replay tricky letters ('+data.hard.length+')','run(3)','primary'):''}</div>
-  <details><summary>Family settings</summary><p><label>Russian coach voice<br><select id="voices" onchange="chooseVoice()"></select></label></p>${button('🔊 Preview','chooseVoice()')}<small>Saved in this browser only. Use a nickname.</small>
+  <details><summary>Family settings</summary><p><label>Story and word voice<br><select id="voices" onchange="chooseVoice()"></select></label></p>${button('🔊 Preview','chooseVoice()')}<small>Use a nickname.</small>
  <p><label>Nickname<br><input id="nickname" maxlength="20" autocomplete="off" value="${safeText(data.nick||'')}"></label></p>
  <p><label>Family goal<br><input id="reward" maxlength="38" autocomplete="off" value="${safeText(data.reward||'')}"></label></p>
  ${button('Save on this device','personalize()','primary')}</details>
-<details><summary>Share game · QR code</summary><img src="qr.png" alt="Scan to play Alphabet Strikers"><small>Progress stays on this device.</small></details></section>`)
+<details><summary>💾 Backups</summary><div class="bar">${button('Save backup','backup()')}${button('Restore backup', "document.getElementById('loadFile').click()")}</div><input type="file" hidden id="loadFile" accept=".json" onchange="restore(this.files[0])"></details>
+<small style="text-align:center;margin-top:15px">Letter audio · <a href="https://commons.wikimedia.org/wiki/File:Russian_alphabet.ogg">Skvorets</a> · SCEhardt edition, split into clips · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></small></section>`)
+
  loadVoices()
 }
-document.addEventListener?.('visibilitychange',()=>{if(document.hidden){if(activeMic){stopMic();micUI()}hush()}})
-function sing(){speak(names.join(', ')+'.')}
+document.addEventListener?.('visibilitychange',()=>{if(document.hidden){if(activeMic||recordStream||recordURL){stopMic();micUI()}hush()}})
+function sing(){letterAudio(ids)}
 function card(i){
  cardId=i
  view(`<section class="play"><div class="row">${button('← А–Я','home()')}<b>${i+1} / 33</b></div>
  <div class="big" lang="ru">${letters[i]} ${letters[i].toLowerCase()}</div>
- <div class="bar">${button('🔊 '+names[i],'speak(names[cardId])','primary')}</div>
+ <div class="bar">${button('🔊 '+names[i],'letterAudio(cardId)','primary')}</div>
  <div class="picture">${pics[i]}</div><h2 lang="ru">${label(i)}</h2>
  <div class="bar">${button('🔊 Hear word','speak(words[cardId])')}</div>
  <p>${[27,29].includes(i)?'This sign has a name but no sound of its own.':i===28?'Look for ы inside the word.':'Say the letter name, then the word.'}</p>
  <small id="micPrompt">Say the letter name</small>${micSlot()}
  <div class="bar">${button('← Back','card('+(i+32)%33+')')}${button('Next →','card('+(i+1)%33+')','primary')}</div></section>`)
- solo(i);speak(names[i]+'. '+words[i]+'.')
+ solo(i);letterAudio(i)
 }
-function hearGroup(i){speak(names.slice(...chunks[i]).join(', '))}
+function hearGroup(i){letterAudio(ids.slice(...chunks[i]))}
 function groups(){
- view(`<section class="play"><h2>⚽ Pass the alphabet</h2><p>Learn one line at a time. Then join the lines together!</p>
+ view(`<section class="play"><h2>⚽ Pass the alphabet</h2><p>Learn one line at a time. Then join the lines together!</p>${button('🔀 Shuffle all 33 · Put them in order','lineup(true)','primary')}${data.lineup?.at<33?'<div class="bar">'+button('Resume line-up','lineup()')+'</div>':''}
  ${chunks.map(([a,b],i)=>`<div class="note"><h2 lang="ru">${letters.slice(a,b).join(' ')}</h2><div class="examples">${ids.slice(a,b).map(j=>button(label(j),'card('+j+')','example')).join('')}</div><div class="bar">${button('🔊 Listen','hearGroup('+i+')')}${button('Play · '+(data.best['chunk'+i]||0)+'/'+(b-a),'run(0,'+i+')','primary')}</div></div>`).join('')}
  <div class="bar">${button('All 33 in order','run(0,6)','primary')}${button('Recite aloud','recite(false)')}</div></section>`)
 }
@@ -375,7 +605,7 @@ function chooseGame(){
  <small>Take your time. Letters that need more thought come back for practice.</small></section>`)
 }
 function level(i){data.level=i;save();chooseGame()}
-let recordKey,part,slow
+let recordKey,part,slow,roundBest
 function run(m,c=0,again){
  mode=m;part=c;score=pos=0;errors=[];slow=[]
  const size=[5,8,11][data.level],needed=mix(data.hard).slice(0,Math.ceil(size/2))
@@ -384,28 +614,25 @@ function run(m,c=0,again){
  ask()
 }
 function ask(){
- locked=false
+ locked=false;roundBest=data.best[recordKey]||0;markRun(pos)
  const i=queue[pos],choices=mix([i,...mix(ids.filter(j=>j!==i)).slice(0,mode===0?2:3)])
  const task=mode===0?(i?'Which letter comes next?':'Kick off! Which letter comes first?'):mode===1?'Listen and tap the letter.':'Say the letter name out loud.'
  view(`<section class="play"><div class="row"><b id="tally">⚽ ${score} ${score===1?"goal":"goals"}</b><b>${pos+1} / ${queue.length}</b></div>
  <div class="track"><i id="meter" style="width:${pos/queue.length*100}%"></i></div>
  <h2>${task}</h2>
- ${mode===0?'<div class="big" style="font-size:clamp(36px,7vw,64px)">'+letters.slice(Math.max(0,i-3),i).join(' ')+' ?</div>':mode===1?'<div class="bar">'+button('🔊 Listen again','speak(names[queue[pos]])','primary')+'</div>':'<div class="big">'+letters[i]+' '+letters[i].toLowerCase()+'</div>'}
- <div id="answer">${mode<2?'<div class="pick">'+choices.map(j=>button(letters[j],'answer('+j+',this)','')).join('')+'</div>':button('Reveal & listen','reveal()','primary')}</div>
- ${micSlot()}<div id="reply"  aria-live="polite"></div></section>`)
+ ${mode===0?'<div class="big" style="font-size:clamp(36px,7vw,64px)">'+letters.slice(Math.max(0,i-3),i).join(' ')+' ?</div>':mode===1?'<div class="bar">'+button('🔊 Listen again','letterAudio(queue[pos])','primary')+'</div>':'<div class="big">'+letters[i]+' '+letters[i].toLowerCase()+'</div>'}
+ <div id="answer">${mode<2?'<div class="pick">'+choices.map(j=>button(letters[j],'answer('+j+',this)','')).join('')+'</div>':button('Skip & learn','answer(-1)')}</div>
+ <div id="hintSpace" class="bar"><button id="hintBtn" class="soft" onclick="spendHint()" ${data.coins?'':'disabled'}>🔊 Hint · 1 🪙</button></div>
+ <div id="reply" aria-live="polite"></div>${micSlot()}</section>`)
  when=performance.now()
- if(mode===1)speak(names[i])
+ if(mode===1)letterAudio(i)
  else setupMic(names[i],()=>answer(i),i,false)
 }
-function reveal(){
- stopMic();task=null;$('micArea').innerHTML=""
- const i=queue[pos]
- $('answer').innerHTML=`<div class="note"><h2>${names[i]} · ${pics[i]} ${label(i)}</h2></div><p>Did you name it before the reveal?</p><div class="bar">${button('Try again later','answer(-1)')}${button('I knew it!','answer('+i+')','primary')}</div>`
- speak(names[i])
-}
+
 function answer(j,btn){
  if(locked)return
  locked=true
+ $('hintSpace').innerHTML=''
  stopMic();task=null;$('micArea').innerHTML=''
  const i=queue[pos],ok=i===j,long=performance.now()-when>6500
  if(ok){gain();score++;if(mode>=2)add(data.stars,i)}
@@ -414,15 +641,21 @@ function answer(j,btn){
  $('meter').style.width=(pos+1)/queue.length*100+'%'
  if(!ok||long){add(data.hard,i);if(ok)slow.push(i)}
  else if(mode>=2)data.hard=data.hard.filter(x=>x!==i)
- save()
- $('answer').innerHTML=`<div class="note"><h2>${ok?'⚽ GOAL! +1 🪙':'Keep practising!'} ${letters[i]} · ${names[i]}</h2><p>${pics[i]} ${label(i)}</p>${button('🔊 Replay','speak(names[queue[pos]])')}</div>`
- $('reply').innerHTML=button(pos+1===queue.length?'See score →':'Next →','nextKick()','primary')
+ markRun(pos+1)
+ for(const b of document.querySelectorAll('.pick button')){
+  b.disabled=true;b.style.opacity='1'
+  if(b.textContent===letters[i]){b.className='hit';b.textContent+=' ✓'}
+  else if(b===btn){b.className='bad';b.textContent+=' ✗'}
+ }
+ $('reply').innerHTML=`<div class="${ok?'hitBox':'missBox'}"><h2>${ok?'✓ GOAL! +1 🪙':'✗ Missed! Correct letter: '+letters[i]}</h2><p>${letters[i]} · ${names[i]} · ${pics[i]} ${label(i)}</p>${button('🔊 Replay','letterAudio(queue[pos])')} ${button(pos+1===queue.length?'See score →':'Next →','nextKick()','primary')}</div><small>Bonus · Read the football word</small>`
+ $('reply').scrollIntoView?.({block:'nearest'})
+
  setupMic(words[i],()=>{$('micArea').textContent='✅ Word matched!';if(!data.earned.includes('word'+i)){add(data.earned,'word'+i);gain();$('micArea').textContent+=' +1 🪙'}})
- speak(names[i]+'. '+words[i]+'.')
+ letterAudio(i)
 }
 function nextKick(){
  if(++pos<queue.length)return ask()
- const previous=data.best[recordKey]||0,record=recordKey&&score>previous
+ const previous=roundBest,record=recordKey&&score>previous
  if(record){data.best[recordKey]=score;save()}
  view(`<section class="play"><h1>${record?'🏆 Personal best!':'⚽ Full time!'}</h1><div class="big">${score}/${queue.length}</div>
  ${recordKey?'<p>Best score · '+(data.best[recordKey]||0)+' / '+queue.length+'</p>':''}
@@ -433,7 +666,7 @@ function library(){
  view(`<section><h2>📖 Read a story</h2><p>Start with a few short sentences. Read one word at a time. Tap it for help.</p><div class="tiles">${stories.map(([title],i)=>tile(data.books.includes(i)?'✅':i<2?'⚽':i<4?'🥅':'🏆',title,['Rookie','Striker','Captain'][Math.floor(i/2)],'read('+i+')')).join('')}</div><small>Stories read · ${data.books.length} / ${stories.length}</small></section>`)
 }
 
-function hearWord(j){speak(stories[bookId][1].split(' ')[j].replace(/[.,!?]/g,''))}
+function hearWord(j){const w=stories[bookId][1].split(' ')[j].replace(/[.,!?]/g,'');if(w.toLowerCase()==='я')letterAudio(32);else speak(w.toLowerCase()+'.')}
 function finishBook(){add(data.books,bookId);save();library()}
 function finals(){
  view(`<section class="play"><h1>🏆 Cup final</h1><p>Ask a grown-up to listen and mark both parts. No timer. The microphone is optional.</p>
@@ -444,6 +677,7 @@ function finals(){
 }
 let testing=false
 function checkOrder(){
+ delete data.bookmark.recite;save()
  view(`<section class="play"><h2>Check the order</h2><div class="note" lang="ru" style="font-size:25px;line-height:1.7">${chunks.map(([a,b])=>letters.slice(a,b).join(' ')).join('<br>')}</div>
  ${testing?'<p>Grown-up, did you hear all 33 in order?</p><div class="bar">'+button('Needs practice','groups()')+button('Yes · Passed','pass(0)','primary')+'</div>':'<div class="bar">'+button('🔊 Listen','sing()')+button('Try again','recite(false)')+button('Training','groups()')+'</div>'}</section>`)
 }
@@ -453,5 +687,5 @@ function pass(n){
  else data.recited=true
  save();finals()
 }
-home()
+boot()
 </script></body></html>
