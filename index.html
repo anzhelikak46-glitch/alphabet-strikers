@@ -38,7 +38,7 @@ summary{text-align:center;padding:9px}details{text-align:center;margin-top:12px}
 input{font:inherit;padding:11px;border:2px solid #75bbff;border-radius:12px;width:min(96%,350px);color:#093f8b} .hero>div{overflow-wrap:anywhere;min-width:0}.word{box-shadow:none;color:#0b438b;background:transparent;padding:3px 4px;font-size:clamp(21px,4vw,29px)}.word:focus{background:#ffdf68}#wallet{background:#ffde62;color:#5c4200;box-shadow:0 4px #eca524;white-space:nowrap}
 .passage{font-size:clamp(20px,4vw,27px);line-height:2.1;text-align:left}
 .passage .word{font-size:inherit;padding:1px 4px;background:none;color:inherit}
-.passage .current{border-radius:9px;background:#ffdf62;display:inline-block;box-shadow:0 3px #e9ac23}
+.passage .later{color:#903b00;border-bottom:3px dashed #e77b16}.passage span{padding:2px 4px}.passage .current{border-radius:9px;background:#ffdf62;display:inline-block;box-shadow:0 3px #e9ac23}
 .cleared{color:#007648}.micbox{margin:12px auto;padding:10px;border-radius:15px;background:#e5f6ff}.micbox .bar{margin:5px auto}
 select{font:inherit;max-width:100%;padding:10px;border:2px solid #a4dbff;border-radius:10px;background:white;color:#0a3b82}
 .pitch{margin:18px 0;background:repeating-linear-gradient(90deg,#05a970 0 45px,#089f67 45px 90px);padding:20px;border-radius:20px}
@@ -111,8 +111,8 @@ function letterAudio(list,paid=false,pcm=null){
  if(activeMic||recordStream||recordURL){stopMic();micUI()}hush()
  let refunded=false
  function failed(){
- if(paid&&!refunded){gain();refunded=true}
- $('alert').textContent='Tap Listen again after the game loads.'+(paid?' Coin returned.':'')
+ if(paid&&!refunded){gain(Number(paid));refunded=true;if($('listening'))$('listening').textContent='Audio unavailable. Coins returned.'}
+ $('alert').textContent='Tap Listen again after the game loads.'+(paid?' Refunded.':'')
  }
  try{
  const parts=pcm?[atob(pcm)]:list.map(i=>atob(letterSound[i]))
@@ -125,7 +125,7 @@ function letterAudio(list,paid=false,pcm=null){
  for(const p of parts)for(let j=0;j<p.length;j++)bytes[at++]=p.charCodeAt(j)
  clipURL=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}))
  const a=playerAudio=new Audio(clipURL)
- a.play().catch(e=>{if(e.name!=='AbortError'&&a===playerAudio)failed()})
+ a.play().catch(()=>{if(a===playerAudio)failed();else if(paid&&!refunded){refunded=true;gain(Number(paid))}})
  }catch{failed()}
 }
 function save(){
@@ -189,7 +189,7 @@ function resumeButtons(){
  let html=''
  if(data.round)html+=button('Quiz · '+(data.round.pos+1)+'/'+data.round.queue.length,'resumeRun()')
  if(data.lineup?.at<33)html+=button('Line-up · '+data.lineup.at+'/33','lineup()')
- for(const [id,v] of Object.entries(data.bookmark))if(/^story[0-5]$/.test(id)&&v>0)html+=button(stories[+id[5]][0]+' · '+Math.min(v+1,stories[+id[5]][1].split(' ').length),'read('+id[5]+')')
+ for(const [id,v] of Object.entries(data.bookmark))if(/^story[0-5]$/.test(id)&&(v>0||data.reading?.[id]))html+=button(stories[+id[5]][0]+' · '+Math.min(v+1,stories[+id[5]][1].split(' ').length),'read('+id[5]+')')
  if(data.bookmark.recite)html+=button('Recite · '+Math.min(33,data.bookmark.recite+1)+'/33','recite(false)')
  if(data.testText)html+=button('Reading test','readingTest()')
  for(const m of Object.values(data.matches))if(m)html+=button(games[m.game][0]+" · "+m.played+"/10","launchGame("+m.game+")")
@@ -402,7 +402,7 @@ function bookmarkKey(){return readKind==='story'?'story'+bookId:readKind}
 function paintWord(){
  const i=readPos,lettersOnly=readKind==='recite',word=readList[i],story=readKind==='story'
  $('passage').innerHTML=lettersOnly?'<h2>Letter '+(i+1)+' of 33</h2><div class="big">'+(i?letters[i-1]+' → ?':'?')+'</div>':readList.map((w,j)=>{
- const content=story?button(w,'hearWord('+j+')','word'):safeText(w)
+ const content=safeText(w)
  return '<span class="'+(j===i?'current':j<i?'cleared':'')+'">'+content+'</span>'
  }).join(' ')
  $('step').textContent=(lettersOnly?'Letter ':'Word ')+(i+1)+' / '+readList.length
@@ -418,6 +418,7 @@ function paintWord(){
 function stepWord(){
  if(!task?.passed)return
  task=null
+ if(readKind==="story")return paintStory()
  if(++readPos===readList.length){delete data.bookmark[bookmarkKey()];save();return readDone()}
  paintWord()
 }
@@ -426,13 +427,73 @@ function readingPanel(){
 }
 function read(i){
  bookId=i
- view(`<section class="play"><h2 lang="ru">${stories[i][0]}</h2><small>Tap a word to hear it. Read the highlighted word into the mic.</small>
- ${readingPanel()}<div class="bar">${button('🔊 Whole story','speak(stories[bookId][1])')}${button('Stop','hush();stopMic();if(!task?.passed)micUI()')}</div>
+ readKind='story'
+ readList=stories[i][1].split(' ')
+ const key=bookmarkKey()
+ data.reading??={}
+ const start=data.bookmark[key]||0
+ const run=data.reading[key]??={todo:readList.map((_,n)=>n).slice(start),later:[]}
+ if(!run.todo.length)return completeStory()
+ view(`<section class="play"><h2 lang="ru">${stories[i][0]}</h2>
+ <small>Read the yellow word for 1 🪙. Skipped words come back at the end.</small>
+ ${readingPanel()}
+ <div id="skipArea" class="bar"></div>
+ <div class="bar">${button('🔊 Hear word · 1 🪙','storyAudio(1)')}${button('🔊 Whole story · 10 🪙','storyAudio(10)')}${button('Stop','hush();stopMic();if(!task?.passed)micUI()')}</div>
+ <small id="listening" role="status"></small>
  <div class="bar">${button('All stories','library()')}</div></section>`)
- beginReading('story',stories[i][1].split(' '),()=>{
- add(data.books,bookId);save()
- view('<section class="play"><h2>🏆 Story complete!</h2><p>'+readList.length+' / '+readList.length+' words checked</p>'+button('Choose another story','library()','primary')+'</section>')
+ paintStory()
+}
+function storyAudio(price){
+ const status=$('listening')
+ if(data.coins<price){status.textContent='You need '+(price-data.coins)+' more 🪙. Read a word to earn one!';return}
+ const k=price===10?stories[bookId][1].toLowerCase():clean(readList[readPos])
+ if(typeof coachClips==='undefined'||!coachClips[k]){status.textContent='Audio unavailable. No coins spent.';return}
+ gain(-price)
+ status.textContent='−'+price+' 🪙 · '+(price===1?readList[readPos]:'Whole story')
+ letterAudio([],price,coachClips[k])
+}
+function saveStory(run,coin=false){
+ data.bookmark[bookmarkKey()]=run.todo[0]??readList.length
+ if(coin)gain();else save()
+}
+function skipWord(){
+ if(!task||task.passed||readKind!=='story')return
+ const run=data.reading[bookmarkKey()]
+ if(run.todo[0]!==readPos)return
+ stopMic();hush();task=null
+ add(run.later,readPos)
+ run.todo.push(run.todo.shift())
+ saveStory(run)
+ if(run.todo.length===1)return library()
+ paintStory()
+}
+function paintStory(){
+ const run=data.reading[bookmarkKey()]
+ if(!run.todo.length)return completeStory()
+ hush()
+ const i=readPos=run.todo[0],review=run.later.includes(i)
+ $('listening').textContent=''
+ $('passage').innerHTML=readList.map((w,j)=>{
+ const style=i===j?'current':run.later.includes(j)?'later':run.todo.includes(j)?'':'cleared'
+ return '<span class="'+style+'">'+safeText(w)+'</span>'
+ }).join(' ')
+ $('step').textContent=(review?'⚽ Second chance':'Word '+(i+1)+' / '+readList.length)+' · '+(readList.length-run.todo.length)+' correct · '+run.later.length+' skipped'
+ $('focusWord').textContent=readList[i]
+ $('skipArea').innerHTML=button(run.todo.length===1?'Save for later →':'Skip for now →','skipWord()')
+ setupMic(readList[i],()=>{
+ run.todo.shift()
+ run.later=run.later.filter(j=>j!==i)
+ saveStory(run,true)
+ $('skipArea').innerHTML=''
+ $('step').textContent=(readList.length-run.todo.length)+' / '+readList.length+' correct · '+run.later.length+' skipped'
+ const label=!run.todo.length?'Finish →':!review&&run.later.includes(run.todo[0])?'Review skipped words →':'Next →'
+ $('micArea').innerHTML='<div class="note" role="status">✅ Correct! +1 🪙<br>'+button(label,'stepWord()','primary')+'</div>'
  })
+}
+function completeStory(){
+ delete data.reading[bookmarkKey()];delete data.bookmark[bookmarkKey()]
+ add(data.books,bookId);save()
+ view('<section class="play"><h2>🏆 Story complete!</h2><p>'+readList.length+' / '+readList.length+' words matched</p>'+button('Choose another story','library()','primary')+'</section>')
 }
 function recite(test){
  testing=test
@@ -619,7 +680,7 @@ function home(){
  <section>${resumeButtons()}<div class="row"><h2>Training pitch</h2>${button("🎮 Games","shop()")}</div><div class="tiles">
  ${tile('⚽','Pass the alphabet','Learn the order in small groups','groups()')}
  ${tile('🥅','Penalty kicks','Find letters and score goals','chooseGame()')}
- ${tile('📖','Read a story','Tap any Russian word to hear it','library()')}
+ ${tile('📖','Read a story','Earn a coin for every correct word','library()')}
  ${tile('🏆','Cup final','Recite and read with a grown-up','finals()')}</div>
  <div class="row"><h2>А → Я</h2><b>⭐ ${data.stars.length} / 33</b></div>
  <small>Tap any letter to hear it free. Quiz hints cost 1 coin.</small>${grid(ids)}
@@ -719,11 +780,9 @@ function nextKick(){
  <div class="bar">${errors.length||slow.length?button('Review letters','run(3,0,[...errors,...slow])','primary'):''}${button('Play again','run(mode,part,mode===3?queue:undefined)')}${button('Training pitch','home()')}</div></section>`)
 }
 function library(){
- view(`<section><h2>📖 Read a story</h2><p>Start with a few short sentences. Read one word at a time. Tap it for help.</p><div class="tiles">${stories.map(([title],i)=>tile(data.books.includes(i)?'✅':i<2?'⚽':i<4?'🥅':'🏆',title,['Rookie','Striker','Captain'][Math.floor(i/2)],'read('+i+')')).join('')}</div><small>Stories read · ${data.books.length} / ${stories.length}</small></section>`)
+ view(`<section><h2>📖 Read a story</h2><p>Start with a few short sentences. Read one word at a time. Hear one word for 1 🪙 or a whole story for 10 🪙.</p><div class="tiles">${stories.map(([title],i)=>tile(data.books.includes(i)?'✅':i<2?'⚽':i<4?'🥅':'🏆',title,data.reading?.['story'+i]?.later.length?'Resume · '+data.reading['story'+i].later.length+' skipped':['Rookie','Striker','Captain'][Math.floor(i/2)],'read('+i+')')).join('')}</div><small>Stories read · ${data.books.length} / ${stories.length}</small></section>`)
 }
 
-function hearWord(j){const w=stories[bookId][1].split(' ')[j].replace(/[.,!?]/g,'');speak(w.toLowerCase()+'.')}
-function finishBook(){add(data.books,bookId);save();library()}
 function finals(){
  view(`<section class="play"><h1>🏆 Cup final</h1><p>Ask a grown-up to listen and mark both parts. No timer. The microphone is optional.</p>
  <div class="note"><h2>${data.recited?'✅':'1.'} Recite А–Я</h2><p>Say all 33 letters in order without looking.</p>${button('Start reciting','recite(true)','primary')}</div>
