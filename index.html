@@ -81,7 +81,7 @@ select{font:inherit;max-width:100%;padding:10px;border:2px solid #a4dbff;border-
 <g fill="none" stroke="white" stroke-width="6" opacity=".8"><path d="M0 762H1440M720 762V950"/><ellipse cx="720" cy="942" rx="355" ry="108"/></g></svg>
 <header><img src="bird-180.png" alt=""><strong>Alphabet Strikers</strong><button id="wallet" aria-label="Football games" onclick="shop()">🪙 0</button><button onclick="home()" id="home">Home</button></header>
 <main><div id="alert" role="status"></div><div id="app"></div></main>
-<script src="alphabet.js"></script><script>
+<script src="coach.js"></script><script src="alphabet.js"></script><script>
 const letters=[...'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ']
 const names='а|бэ|вэ|гэ|дэ|е|ё|жэ|зэ|и|и краткое|ка|эль|эм|эн|о|пэ|эр|эс|тэ|у|эф|ха|цэ|че|ша|ща|твёрдый знак|ы|мягкий знак|э|ю|я'.split('|')
 const words='атака Барселона вратарь гол дриблинг Евро приём жеребьёвка защитник игрок Йошко капитан Левандовски Месси Неймар офсайд пас Роналду стадион тренер удар футбол Холанд центр чемпион штрафной щитки подъём бутсы пенальти экипировка Ювентус Яшин'.split(' ')
@@ -106,7 +106,7 @@ function silenceClip(){
  if(playerAudio){playerAudio.pause();playerAudio=null}
  if(clipURL){URL.revokeObjectURL(clipURL);clipURL=null}
 }
-function letterAudio(list,paid=false){
+function letterAudio(list,paid=false,pcm=null){
  if(!Array.isArray(list))list=[list]
  if(activeMic||recordStream||recordURL){stopMic();micUI()}hush()
  let refunded=false
@@ -115,11 +115,11 @@ function letterAudio(list,paid=false){
  $('alert').textContent='Tap Listen again after the game loads.'+(paid?' Coin returned.':'')
  }
  try{
- const parts=list.map(i=>atob(letterSound[i]))
+ const parts=pcm?[atob(pcm)]:list.map(i=>atob(letterSound[i]))
  const bytes=new Uint8Array(44+parts.reduce((sum,x)=>sum+x.length,0))
  const h=new DataView(bytes.buffer)
  for(const [at,s] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])bytes.set([...s].map(c=>c.charCodeAt(0)),at)
- for(const [at,n] of [[4,bytes.length-8],[16,16],[24,24000],[28,48000],[40,bytes.length-44]])h.setUint32(at,n,true)
+ for(const [at,n] of [[4,bytes.length-8],[16,16],[24,pcm?16000:24000],[28,pcm?32000:48000],[40,bytes.length-44]])h.setUint32(at,n,true)
  for(const [at,n] of [[20,1],[22,1],[32,2],[34,16]])h.setUint16(at,n,true)
  let at=44
  for(const p of parts)for(let j=0;j<p.length;j++)bytes[at++]=p.charCodeAt(j)
@@ -168,7 +168,7 @@ async function restore(f){
  if(f.size>500000)throw Error()
  const {game,state:d}=JSON.parse(await f.text())
  if(game!==key||!Number.isSafeInteger(d.coins)||d.coins<0||!Array.isArray(d.stars))throw Error()
- for(const [k,limit] of Object.entries({stars:33,spoken:33,hard:33,books:6,unlocked:4}))for(const n of d[k]||[])if(Number.isInteger(n)&&n>=0&&n<limit)add(data[k],n)
+ for(const [k,limit] of Object.entries({stars:33,spoken:33,hard:33,books:6,unlocked:6}))for(const n of d[k]||[])if(Number.isInteger(n)&&n>=0&&n<limit)add(data[k],n)
  for(const v of d.earned||[])if(typeof v==='string'&&v.length<100)add(data.earned,v)
  data.recited||=!!d.recited;data.read||=!!d.read;data.coins=Math.max(data.coins,d.coins)
  for(const [k,v] of Object.entries(d.best||{}))if(/^(arc|chunk|[123]-)\d+$/.test(k)&&Number.isInteger(v)&&v<=33)data.best[k]=Math.max(data.best[k]||0,v)
@@ -205,25 +205,37 @@ function lineup(reset=false){
  if(reset||!data.lineup||data.lineup.at===33){
  data.lineup={deck:mix(ids),at:0,miss:0};save()
  }
- view('<section class="play"><h2>⚽ Alphabet line-up</h2><p>Tap the letters in order, from А to Я.</p><div id="placed"></div><div id="lineResult" role="status"></div><div class="grid" id="deck"></div><div id="lineAction"></div></section>')
+ view('<section class="play"><h2>⚽ Alphabet line-up</h2><p>Go from А to Я. Three misses send you back to the last checkpoint (every 11 letters). Finish for 15 🪙 or get 25 🪙 with no misses!</p><div id="placed"></div><div id="lineResult" role="status"></div><div class="grid" id="deck"></div><div id="lineAction"></div></section>')
  drawLine()
 }
 function drawLine(){
  const l=data.lineup
- $('placed').innerHTML='<b>'+l.at+' / 33</b><div class="note">'+(letters.slice(0,l.at).join(' ')||'Start with А')+'</div>'
+ $('placed').innerHTML='<b>'+l.at+' / 33 · '+ '💙'.repeat(3-l.miss%3)+'</b><div class="note">'+(letters.slice(0,l.at).join(' ')||'Start with А')+'</div>'
+ if(l.paused){
+ $('deck').innerHTML=''
+ $('lineResult').innerHTML='<div class="missBox">'+(l.miss%3?'Miss! One heart lost.':'Back to checkpoint '+l.at+'. Hearts refilled!')+' The letters have moved.</div>'
+ $('lineAction').innerHTML=button('Try again','restartLine()','primary');return
+ }
  $('deck').innerHTML=l.deck.map(i=>i<l.at?'<button disabled style="opacity:.3">✓</button>':button(letters[i],'placeLetter('+i+',this)','')).join('')
  $('lineAction').innerHTML=l.at===33?button('Shuffle again','lineup(true)','primary'):(data.coins?button('🔊 Hint · 1 🪙','lineHint()'):'')+' '+button('Back','groups()')
 }
 function lineHint(){if(data.coins>0){gain(-1);letterAudio(data.lineup.at,true);drawLine()}}
 function placeLetter(i,el){
  const l=data.lineup
- if(i!==l.at){el.className='bad';l.miss++;$('lineResult').textContent='✗ Try another letter.';save();return}
+ if(!l||l.at>=33||i<l.at||l.paused)return
+ if(i!==l.at){
+ l.miss++;l.deck=mix(ids)
+ const back=l.miss%3===0
+ if(back)l.at=Math.floor(l.at/11)*11
+ l.paused=true;save();drawLine();return
+ }
  letterAudio(i);l.at++
- const reward=l.at%5===0||l.at===33
- if(reward)gain(l.at===33?3:1)
- $('lineResult').textContent=l.at===33?'🏆 All 33 in order! +3 🪙':reward?'✓ Great pass! +1 🪙':'✓ Great pass!'
+ const reward=l.at===33?(l.miss?15:25):0
+ if(reward)gain(reward)
+ $('lineResult').textContent=reward?'🏆 All 33 in order! +'+reward+' 🪙':l.at%11===0?'🚩 Checkpoint saved!':'✓ Great pass!'
  save();drawLine()
 }
+function restartLine(){data.lineup.paused=false;save();$('lineResult').textContent='';drawLine()}
 function stopRecording(){
  recSerial++;clearTimeout(recordTimer)
  if(recording&&recording.state!=='inactive')try{recording.stop()}catch{}
@@ -243,113 +255,128 @@ async function recordHere(){
  recordStream=stream
  const r=recording=new window.MediaRecorder(stream),chunks=[]
  r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
- r.onerror=()=>{if(token===recSerial){stopRecording();micUI('Recording stopped. Try again or use Grown-up check.')}}
+ r.onerror=()=>{if(token===recSerial){stopRecording();micUI('Recording stopped. Try again.')}}
  r.onstop=()=>{
- stream.getTracks().forEach(t=>t.stop());clearTimeout(recordTimer)
+ stream.getTracks().forEach(t=>t.stop());if(token===recSerial)clearTimeout(recordTimer)
  if(token!==recSerial||current!==task)return
  if(!chunks.length)return micUI('No sound recorded. Try again.')
- recordURL=URL.createObjectURL(new Blob(chunks,{type:r.mimeType||chunks[0].type}))
- ui.innerHTML='<div class="note">Listen with a grown-up. Did it match?<audio controls playsinline style="display:block;width:100%;margin:10px auto" src="'+recordURL+'"></audio><div class="bar">'+button('Record again','recordHere()')+button('Yes, correct','acceptWord(false)','primary')+'</div></div>'
+ const blob=new Blob(chunks,{type:r.mimeType||chunks[0].type})
+ recordURL=URL.createObjectURL(blob)
+ ui.innerHTML='<div class="note">Checking…</div>'
+ analyze(blob,token,current)
  }
  r.start()
- ui.innerHTML='<div class="note">🔴 Recording on this device… '+button('Stop & replay','finishRecording()','primary')+'</div>'
- recordTimer=setTimeout(finishRecording,6500)
- }catch{if(token===recSerial){stopRecording();micUI('No microphone access. Check microphone permission or open the game in Safari. You can also use Grown-up check.')}}
+ ui.innerHTML='<div class="note">🔴 Recording on this device… '+button('Check now','finishRecording()','primary')+'</div>'
+ recordTimer=setTimeout(finishRecording,4200)
+ }catch{if(token===recSerial){stopRecording();micUI('No microphone access. Check microphone permission or open the game in Safari.')}}
 }
 function finishRecording(){if(recording?.state==='recording')recording.stop()}
 
-function hush(){silenceClip();speechId++;if(window.speechSynthesis)speechSynthesis.cancel()}
-function coachVoices(){
- if(!window.speechSynthesis)return []
- const quality=v=>(/premium|enhanced|улучш|natural|нейро/i.test(v.name)?50:0)+(/siri|yuri|yury|юрий|pavel|максим|maxim/i.test(v.name)?10:0)+(v.localService?2:0)
- return speechSynthesis.getVoices().filter(v=>/^ru([-_]|$)/i.test(v.lang)).sort((a,b)=>quality(b)-quality(a))
+let engine,loading
+const modelURL='https://ccoreilly.github.io/vosk-browser/models/vosk-model-small-ru-0.4.tar.gz'
+function deadline(p,ms){
+ let t
+ return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('Timeout')),ms)})]).finally(()=>clearTimeout(t))
 }
-function loadVoices(){
- const box=$('voices')
- if(!box)return
- const options=coachVoices()
- box.innerHTML='<option value="">Best available'+(options.length?' · '+safeText(options[0].name):'')+'</option>'+options.map(v=>'<option value="'+safeText(v.voiceURI)+'">'+safeText(v.name)+'</option>').join('')
- if(options.some(v=>v.voiceURI===data.voice))box.value=data.voice
+function loadRussian(){
+ if(engine)return Promise.resolve(engine)
+ if(!loading)loading=deadline((async()=>{
+ if(!window.Vosk)await new Promise((resolve,reject)=>{
+ const s=document.createElement('script')
+ s.src='https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js'
+ s.integrity='sha384-nqyY8clHf93uBYFkgkACShMTuvE3U57yXSJaf0Ws+XgzcoUe6OB/1BiOfHqKOWeg'
+ s.crossOrigin='anonymous';s.onload=resolve;s.onerror=reject;document.head.append(s)
+ })
+ return Vosk.createModel(modelURL,-1)
+ })(),120000).then(m=>engine=m).finally(()=>loading=null)
+ return loading
 }
-function chooseVoice(){data.voice=$('voices').value;save();speak('Привет! Сегодня играем в футбол. Мяч. Гол!')}
+async function recognize(model,x){
+ const vocab=[...Object.keys(coachClips).filter(k=>!k.includes(' ')),...names,'и краткая','твёрдый знак','твердый знак','да','нет','привет','кошка','собака','дом','мама','пока','[unk]']
+ const rec=new model.KaldiRecognizer(16000,JSON.stringify([...new Set(vocab.concat(vocab.map(k=>k.replaceAll('ё','е'))))]))
+ try{return await deadline(new Promise((resolve,reject)=>{
+ rec.on('error',reject)
+ rec.on('result',m=>resolve(m.result.text.trim()))
+ const padded=new Float32Array(x.length+9600);padded.set(x,4800);rec.acceptWaveformFloat(padded,16000)
+ rec.retrieveFinalResult()
+ }),15000)}finally{rec.remove()}
+}
+function hush(){silenceClip()}
 function speak(text){
- if(activeMic||recordStream||recordURL){stopMic();micUI()}
- hush()
- const token=speechId,fail=()=>{if(token===speechId)$('alert').textContent='Russian voice unavailable. Try a different voice in Family settings.'}
- if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return fail()
- $('alert').textContent=''
- const options=coachVoices(),voice=options.find(v=>v.voiceURI===data.voice)||options[0]
- spoken=new SpeechSynthesisUtterance(text)
- spoken.lang='ru-RU';spoken.rate=text.length>14?.91:.85;spoken.pitch=1
- if(voice)spoken.voice=voice
- spoken.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))fail()}
- speechSynthesis.speak(spoken)
+ const k=text.includes(' ')?text.toLowerCase():clean(text)
+ if(typeof coachClips==='undefined'||!coachClips[k]){$('alert').textContent='Reconnect and reopen to load the narrator.';return}
+ letterAudio([],false,coachClips[k])
 }
-if(window.speechSynthesis)speechSynthesis.addEventListener?.('voiceschanged',loadVoices)
-let activeMic=null,allowed=false,task=null,readPos=0,readList=[],readKind='',readDone=null,micTimer,arcTimer
+let activeMic=null,task=null,readPos=0,readList=[],readKind='',readDone=null,arcTimer
 const clean=t=>String(t).toLowerCase().replace(/[^а-яё]/g,'')
-function stopMic(){
- stopRecording();
- clearTimeout(micTimer)
- const old=activeMic;activeMic=null
- if(old)try{old.abort()}catch{}
-}
+function stopMic(){stopRecording();activeMic=null}
 function micSlot(){return '<div id="micArea"></div>'}
-function setupMic(target,accepted,letter=-1,manual=true){
- stopMic()
- task={target,accepted,letter,manual,passed:false}
- micUI()
+function setupMic(target,accepted,letter=-1){
+ stopMic();task={target,accepted,letter,passed:false};micUI()
 }
 function micUI(msg=''){
  const el=$('micArea')
  if(!el||!task||task.passed)return
- const auto=window.SpeechRecognition||window.webkitSpeechRecognition
- el.innerHTML='<div class="micbox"><div role="status">'+msg+'</div><div class="bar">'+(auto?button('🎙️ Read aloud','startMic()','primary'):'')+button('🔴 Record & replay','recordHere()',auto?'soft':'primary')+button('Grown-up check','confirmWord()')+'</div><small>'+(auto?'Read aloud checks speech automatically. ':'Automatic matching is unavailable in this browser. ')+'Record & replay stays on this device until you move on.</small></div>'
+ el.innerHTML='<div class="micbox"><div role="status">'+msg+'</div><div class="bar">'+button(engine?'🎙️ Read aloud':'🎙️ Set up mic','startMic()','primary')+'</div><small>'+(engine?'Say just one word or letter name.':'Ask a grown-up first. Russian speech checker downloads about 40 MB on first use.')+' Audio stays on this device. Scores compare recognized text.</small></div>'
 }
-
-function confirmWord(){
- stopMic()
+async function startMic(){
  if(!task||task.passed)return
- $('micArea').innerHTML='<p>Grown-up, was that right?</p>'+button('Try again','micUI()')+' '+button('Yes, correct','acceptWord(false)','primary')
+ if(engine)return recordHere()
+ stopMic();hush()
+ const token=recSerial
+ activeMic=true
+ $('micArea').innerHTML='<div class="note">Loading Russian speech checker… Keep this page open. '+button('Cancel','stopMic();micUI()')+'</div>'
+ try{await loadRussian();if(token===recSerial){activeMic=null;micUI('Ready! Tap Read aloud, then speak.')}}catch{if(token===recSerial){stopMic();micUI('Couldn’t load the checker. Connect to Wi-Fi and try again.')}}
 }
-function acceptWord(heard){
- if(!task||task.passed)return
- stopMic();task.passed=true
- task.accepted(heard)
-}
-function launchMic(){allowed=true;startMic()}
-function startMic(){
- if(!task||task.passed)return
- hush();stopMic()
- const SR=window.SpeechRecognition||window.webkitSpeechRecognition
- if(!SR)return micUI('Speech recognition is unavailable here. Read with a grown-up instead.')
- if(!allowed){
- $('micArea').innerHTML='<div class="note">Ask a grown-up first. Your browser may send speech to its recognition service. This game saves no audio or transcripts. Say only the word on screen.<div class="bar">'+button('No thanks','micUI()')+button('Allow & listen','launchMic()','primary')+'</div></div>'
- return
+function speechPart(a){
+ const levels=[]
+ for(let i=0;i+160<=a.length;i+=160){
+ let sq=0
+ for(let j=i;j<i+160;j++)sq+=a[j]*a[j]
+ levels.push(Math.sqrt(sq/160))
  }
+ const sorted=levels.slice().sort((a,b)=>a-b),peak=sorted.at(-1)||0
+ const threshold=Math.max(.004,peak*.07,Math.min(peak*.45,(sorted[Math.floor(sorted.length*.15)]||0)*3))
+ const frames=levels.flatMap((v,i)=>v>=threshold?[i]:[])
+ if(peak<.009||frames.length<8||frames.at(-1)-frames[0]<8)return null
+ const x=a.slice(Math.max(0,frames[0]-16)*160,(frames.at(-1)+22)*160)
+ return x.map(v=>Math.max(-1,Math.min(1,v*Math.min(12,.24/peak))))
+}
+function similarity(a,b){
+ let row=Array.from({length:b.length+1},(_,j)=>j)
+ for(let i=0;i<a.length;i++){
+ const prev=row;row=[i+1]
+ for(let j=0;j<b.length;j++)row.push(Math.min(prev[j]+1,row[j]+1,prev[j]+(a[i]!==b[j])))
+ }
+ return Math.round(100*(1-row[b.length]/Math.max(1,a.length,b.length)))
+}
+function grade(t,heard){
+ const norm=s=>s.toLowerCase().replace(/[.,!?]/g,'').trim().replace(/\s+/g,' ').replaceAll('ё','е')
+ const answers=t.letter<0?[norm(t.target)]:[names[t.letter],letters[t.letter].toLowerCase()]
+ if(t.letter<0&&norm(t.target)==="к")answers.push("ка")
+ if(t.letter<0&&norm(t.target)==="в")answers.push("вэ")
+ if(t.letter<0&&norm(t.target)==="с")answers.push("эс")
+ if(t.letter===10)answers.push('и краткая')
+ if(t.letter===27)answers.push('твердый знак')
+ const h=t.letter<0?norm(heard):heard.trim()
+ const pct=!h||h.includes('[unk]')?0:Math.max(...answers.map(a=>similarity(a,h)))
+ const report='<div class="'+(pct===100?'hitBox':'missBox')+'"><b>'+pct+'% word match</b> · '+(!h||h.includes('[unk]')?'I couldn’t catch that.':'I heard “'+safeText(heard)+'”.')+(pct===100?' Great job!':' Try again.'+(t.letter<0?' Say “'+safeText(clean(t.target))+'”.':''))+'</div>'
+ if(t!==task||t.passed)return
+ if(pct<100)return micUI(report+(recordURL?'<audio controls playsinline style="width:100%" src="'+recordURL+'"></audio>':''))
+ stopMic();t.passed=true;t.accepted(true)
+ $('micArea')?.insertAdjacentHTML('afterbegin',report)
+}
+async function analyze(blob,token,current){
+ const valid=()=>token===recSerial&&current===task
  try{
- const rec=new SR(),current=task
- activeMic=rec;rec.lang='ru-RU';rec.continuous=false;rec.interimResults=false;try{rec.maxAlternatives=4}catch{}
- const valid=()=>activeMic===rec&&task===current
- const finish=msg=>{if(valid()){stopMic();micUI(msg)}}
- rec.onerror=e=>finish(['not-allowed','service-not-allowed'].includes(e.error)?'Speech access is off. Try Record & replay or check microphone permission.':'I couldn’t hear that. Try again or read with a grown-up.')
- rec.onend=()=>finish('Try once more, a little closer.')
- rec.onresult=e=>{
+ const ctx=new OfflineAudioContext(1,16000,16000)
+ const buffer=await ctx.decodeAudioData(await blob.arrayBuffer())
  if(!valid())return
- const alternatives=Array.from(e.results[e.resultIndex||0],r=>clean(r.transcript))
- const letter=current.letter
- const allowedWords=letter<0?[clean(current.target).replaceAll('ё','е')]:[clean(names[letter]),clean(letters[letter])]
- if(letter===10)allowedWords.push('икраткая')
- if(letter===6)allowedWords.push('йо')
- if(letter===5)allowedWords.push('йэ')
- if(letter===27)allowedWords.push('твердыйзнак')
- if(alternatives.some(v=>v&&allowedWords.includes(letter<0?v.replaceAll('ё','е'):v)))acceptWord(true)
- else finish('No match yet. Try again or tap Record & replay.')
- }
- $('micArea').innerHTML='<div class="note" role="status">🎙️ Listening… '+button('Stop','stopMic();micUI()')+'</div>'
- rec.start()
- micTimer=setTimeout(()=>finish('Try again when ready.'),10000)
- }catch{stopMic();micUI('Couldn’t start the microphone. Try a grown-up check.')}
+ const x=speechPart(buffer.getChannelData(0))
+ if(!x)return micUI('No clear voice yet. Move closer and try again.')
+ const heard=await recognize(engine,x)
+ if(valid())grade(current,heard)
+ }catch{if(valid())micUI('I couldn’t check this recording. Try again and wait for the red dot.')}
 }
 function gain(n=1){
  data.coins+=n;save()
@@ -409,12 +436,12 @@ function read(i){
 }
 function recite(test){
  testing=test
- view(`<section class="play"><h2>${test?'Cup final':'Practice'} · Say А–Я</h2><p>Say all 33 letters in order. Use the mic one at a time or recite to a grown-up.</p>${readingPanel()}<div class="bar">${button('Finished together · Check order','checkOrder()')}</div></section>`)
+ view(`<section class="play"><h2>${test?'Cup final':'Practice'} · Say А–Я</h2><p>Say all 33 letters in order. Use the mic one at a time or recite to a grown-up.</p>${readingPanel()}<div class="bar">${button('Family check · No coins','checkOrder()')}</div></section>`)
  beginReading('recite',names,checkOrder)
 }
 function readingTest(){
  const paragraph=data.testText||mix(stories.slice(2))[0][1];data.testText=paragraph;save()
- view(`<section class="play"><h2>Read aloud</h2><small>Use the mic one word at a time or read to a grown-up.</small>${readingPanel()}<div class="bar">${button('Finished together','gradeReading()')}</div></section>`)
+ view(`<section class="play"><h2>Read aloud</h2><small>Use the mic one word at a time or read to a grown-up.</small>${readingPanel()}<div class="bar">${button('Family check · No coins','gradeReading()')}</div></section>`)
  beginReading('test',paragraph.split(' '),gradeReading)
 }
 function gradeReading(){
@@ -425,12 +452,14 @@ const games=[
  ['🧤 Keeper Dash',8,'Save the football. Ignore the decoys as the shots get faster.'],
  ['⚽ Free Kick',15,'Shoot when the arrow lines up with the moving gold target.'],
  ['👟 Dribble Rush',18,'Switch lanes to dodge defenders. Run through the open gap!'],
- ['🧠 Pass Master',22,'Watch the passing pattern, then tap the players in the same order.']
+ ['🧠 Pass Master',22,'Watch the passing pattern, then tap the players in the same order.'],
+ ['🥅 Letter Striker',10,'Score by filling the missing letter in a football word. Use the picture and English clue!'],
+ ['🧤 Alphabet Keeper',12,'Save the missing letter between two teammates. Watch out for extra gaps in the second half!']
 ]
 let round=0,goals=0,live=false,gameIndex=0,tStart=0,target=0,pattern=[],tapAt=0,lane=1,openLanes=[],phase=0
 function shop(){
- view(`<section class="play"><h1>🎮 Football games</h1><p>🪙 ${data.coins} coins</p><small>Earn coins in training. Unlock a game once and play anytime.</small>
- ${games.map(([name,cost,desc],i)=>`<div class="note"><small>GAME ${i+1} · ${data.unlocked.includes(i)?'UNLOCKED':'🔒 '+cost+' coins'}</small><h2>${name}</h2><p>${desc}</p>${data.unlocked.includes(i)?button((data.match?.game===i?'Resume game':'Play game')+' · Best '+(data.best['arc'+i]||0)+'/10','launchGame('+i+')','primary'):data.coins>=cost?button('Unlock game · '+cost+' 🪙','buy('+i+')','primary'):(cost-data.coins)+' more coins to unlock'}</div>`).join('')}
+ view(`<section class="play"><h1>🎮 Football games</h1><p>🪙 ${data.coins} coins</p><small>Two new alphabet games! Earn coins in training. Unlock a game once and play anytime.</small>
+ ${[4,5,0,1,2,3].map(i=>{const [name,cost,desc]=games[i];return `<div class="note"><small>GAME ${i+1} · ${data.unlocked.includes(i)?'UNLOCKED':'🔒 '+cost+' coins'}</small><h2>${name}</h2><p>${desc}</p>${data.unlocked.includes(i)?button((data.matches[i]?'Resume game':'Play game')+' · Best '+(data.best['arc'+i]||0)+'/10','launchGame('+i+')','primary'):data.coins>=cost?button('Unlock game · '+cost+' 🪙','buy('+i+')','primary'):(cost-data.coins)+' more coins to unlock'}</div>`}).join('')}
  ${button('Earn coins','home()')}</section>`)
 }
 function buy(i){
@@ -458,6 +487,7 @@ function shot(){
  updateGame();round++;live=true
  $('points').textContent='Round '+round+' / 10 · Score '+goals
  $('control').textContent=''
+ if(gameIndex>=4)return alphabetShot()
  if(gameIndex===0){
  $('pitchMsg').textContent='Save the ⚽!'
  const zones=mix([0,1,2,3,4,5]);target=zones[0]
@@ -475,6 +505,24 @@ function shot(){
  $('pitchMsg').textContent='Watch the passes…';showPattern(0)
  }
 }
+let fullAnswer,previousLetter=-1
+function alphabetShot(){
+ const gap=round>5?2:1
+ const i=mix(ids.filter(j=>j!==previousLetter&&(gameIndex===4||j>=gap&&j<33-gap)))[0]
+ previousLetter=i
+ const w=words[i].toUpperCase()
+ fullAnswer=gameIndex===4?w:letters.slice(i-gap,i+gap+1).join(' ')
+ $('pitchMsg').textContent=gameIndex===4?pics[i]+' '+w.replace(letters[i],'＿')+' · '+hints[i]:letters[i-gap]+(gap===2?' • ':' ')+' ？ '+(gap===2?'• ':'')+letters[i+gap]
+ let options=mix([i,...mix(ids.filter(j=>j!==i)).slice(0,round<4?2:5)])
+ target=options.indexOf(i)
+ clearLights()
+ for(let j=0;j<6;j++){
+ const z=$('z'+j)
+ z.disabled=j>=options.length;z.textContent=letters[options[j]]||''
+ z.setAttribute('aria-label',z.textContent||'Empty')
+ z.style.color='white'
+ }
+}
 function aimFrame(){
  const ms=performance.now()-tStart
  target=50+30*Math.sin(phase+ms/(900-round*40))
@@ -485,6 +533,14 @@ function aimFrame(){
 function kick(){if(live&&gameIndex===1)endShot(Math.abs(parseFloat($('aim').style.left)-target)<=(29-round*1.5)/2)}
 function selectZone(j){
  if(!live)return
+ if(gameIndex>=4){
+ const ok=j===target
+ const correct=$('z'+target)
+ correct.classList.add('lit');correct.style.color='#053664'
+ if(!ok)$('z'+j).textContent='✗'
+ endShot(ok);$('pitchMsg').textContent=(ok?(gameIndex===4?'⚽ GOAL! ':'🧤 Saved! '):'Try next time · ')+fullAnswer
+ return
+ }
  if(gameIndex===0){$('z'+j).textContent=j===target?'🧤':'✗';endShot(j===target);return}
  if(tapAt<0)return
  if(j!==pattern[tapAt])return endShot(false)
@@ -568,14 +624,14 @@ function home(){
  <div class="row"><h2>А → Я</h2><b>⭐ ${data.stars.length} / 33</b></div>
  <small>Tap any letter to hear it free. Quiz hints cost 1 coin.</small>${grid(ids)}
  <div class="bar">${button('🔊 Hear А–Я','sing()')}${button('Stop','hush()')}${data.hard.length?button('Replay tricky letters ('+data.hard.length+')','run(3)','primary'):''}</div>
-  <details><summary>Family settings</summary><p><label>Story and word voice<br><select id="voices" onchange="chooseVoice()"></select></label></p>${button('🔊 Preview','chooseVoice()')}<small>Use a nickname.</small>
+  <details><summary>Family settings</summary><p>Russian words and stories · AI narrator</p><small>Speech checking · <a href="https://github.com/ccoreilly/vosk-browser">Vosk Browser</a> · Runs on this device.</small><small>Use a nickname.</small>
  <p><label>Nickname<br><input id="nickname" maxlength="20" autocomplete="off" value="${safeText(data.nick||'')}"></label></p>
  <p><label>Family goal<br><input id="reward" maxlength="38" autocomplete="off" value="${safeText(data.reward||'')}"></label></p>
  ${button('Save on this device','personalize()','primary')}</details>
 <details><summary>💾 Backups</summary><div class="bar">${button('Save backup','backup()')}${button('Restore backup', "document.getElementById('loadFile').click()")}</div><input type="file" hidden id="loadFile" accept=".json" onchange="restore(this.files[0])"></details>
 <small style="text-align:center;margin-top:15px">Letter audio · <a href="https://commons.wikimedia.org/wiki/File:Russian_alphabet.ogg">Skvorets</a> · SCEhardt edition, split into clips · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></small></section>`)
 
- loadVoices()
+
 }
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden){if(activeMic||recordStream||recordURL){stopMic();micUI()}hush()}})
 function sing(){letterAudio(ids)}
@@ -666,7 +722,7 @@ function library(){
  view(`<section><h2>📖 Read a story</h2><p>Start with a few short sentences. Read one word at a time. Tap it for help.</p><div class="tiles">${stories.map(([title],i)=>tile(data.books.includes(i)?'✅':i<2?'⚽':i<4?'🥅':'🏆',title,['Rookie','Striker','Captain'][Math.floor(i/2)],'read('+i+')')).join('')}</div><small>Stories read · ${data.books.length} / ${stories.length}</small></section>`)
 }
 
-function hearWord(j){const w=stories[bookId][1].split(' ')[j].replace(/[.,!?]/g,'');if(w.toLowerCase()==='я')letterAudio(32);else speak(w.toLowerCase()+'.')}
+function hearWord(j){const w=stories[bookId][1].split(' ')[j].replace(/[.,!?]/g,'');speak(w.toLowerCase()+'.')}
 function finishBook(){add(data.books,bookId);save();library()}
 function finals(){
  view(`<section class="play"><h1>🏆 Cup final</h1><p>Ask a grown-up to listen and mark both parts. No timer. The microphone is optional.</p>
